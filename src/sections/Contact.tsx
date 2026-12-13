@@ -1,8 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, ArrowRight } from 'lucide-react';
-import Spline from '@splinetool/react-spline';
 import aryanCard from '../assets/Aryan_card.jpeg';
+import { useViewportPresence } from '../lib/useNearViewport';
+
+const Spline = lazy(() => import('@splinetool/react-spline'));
+
+class SplineErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
 
 interface FormData {
   name: string;
@@ -51,6 +67,8 @@ const QUESTIONS = [
 ];
 
 export const Contact: React.FC = () => {
+  const splineContainerRef = useRef<HTMLDivElement>(null);
+  const { isNear: isSplineNear } = useViewportPresence(splineContainerRef, '1200px 0px');
   const [formData, setFormData] = useState<FormData>({
     name: '',
     email: '',
@@ -61,69 +79,45 @@ export const Contact: React.FC = () => {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
-  // Advanced dynamic removal of the 'Built with Spline' logo/watermark
+  // Scoped removal of the 'Built with Spline' watermark only after Spline enters viewport
   useEffect(() => {
-    let attempts = 0;
-    const hideWatermark = () => {
-      attempts++;
+    if (!isSplineNear) return;
 
-      const logos = [
-        document.getElementById('logo'),
-        document.querySelector('a[href*="spline.design"]'),
-        document.querySelector('.spline-wrapper a'),
-        ...Array.from(document.querySelectorAll('a')).filter(
-          (a) => a.href && a.href.includes('spline')
-        ),
-      ];
+    const stripWatermark = () => {
+      const splineWrapper = splineContainerRef.current;
+      if (!splineWrapper) return;
 
-      logos.forEach((logo) => {
-        if (logo) {
-          (logo as HTMLElement).style.setProperty('display', 'none', 'important');
-          logo.remove();
+      const anchors = splineWrapper.querySelectorAll('a, #logo');
+      anchors.forEach((node) => {
+        const href = (node as HTMLAnchorElement).href || '';
+        const txt = node.textContent || '';
+        if (href.includes('spline') || node.id === 'logo' || txt.includes('Built with') || txt.includes('Spline')) {
+          (node as HTMLElement).style.setProperty('display', 'none', 'important');
+          node.remove();
         }
       });
 
-      const viewers = document.querySelectorAll('spline-viewer');
+      const viewers = splineWrapper.querySelectorAll('spline-viewer');
       viewers.forEach((viewer) => {
-        if (viewer && viewer.shadowRoot) {
-          const shadowLogos = [
-            viewer.shadowRoot.getElementById('logo'),
-            viewer.shadowRoot.querySelector('#logo'),
-            viewer.shadowRoot.querySelector('a'),
-            viewer.shadowRoot.querySelector('a[href*="spline.design"]'),
-            ...Array.from(viewer.shadowRoot.querySelectorAll('a')).filter(
-              (a) => a.href && a.href.includes('spline')
-            ),
-          ];
-          shadowLogos.forEach((logo) => {
-            if (logo) {
-              (logo as HTMLElement).style.setProperty('display', 'none', 'important');
-              logo.remove();
-            }
-          });
-        }
-      });
-
-      const splineWrapper = document.querySelector('.spline-wrapper');
-      if (splineWrapper) {
-        const elements = splineWrapper.querySelectorAll('div, a');
-        elements.forEach((el) => {
-          const content = el.textContent || '';
-          if (content.includes('Built with') || content.includes('Spline')) {
-            (el as HTMLElement).style.setProperty('display', 'none', 'important');
-            el.remove();
-          }
+        if (!viewer.shadowRoot) return;
+        viewer.shadowRoot.querySelectorAll('a, #logo').forEach((node) => {
+          (node as HTMLElement).style.setProperty('display', 'none', 'important');
+          node.remove();
         });
-      }
-
-      if (attempts > 120) {
-        clearInterval(interval);
-      }
+      });
     };
 
-    const interval = setInterval(hideWatermark, 150);
-    return () => clearInterval(interval);
-  }, []);
+    stripWatermark();
+    const observer = new MutationObserver(stripWatermark);
+    if (splineContainerRef.current) {
+      observer.observe(splineContainerRef.current, { childList: true, subtree: true });
+    }
+    const timer = window.setTimeout(stripWatermark, 1200);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [isSplineNear]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,6 +181,10 @@ export const Contact: React.FC = () => {
               <img
                 src={aryanCard}
                 alt="Aryan Khandare"
+                width={80}
+                height={80}
+                loading="lazy"
+                decoding="async"
                 className="w-14 h-14 sm:w-20 sm:h-20 rounded-full object-cover border border-white/10 shadow-[0_0_15px_rgba(255,255,255,0.05)]"
               />
               <h2 className="text-4xl sm:text-7xl font-bold tracking-tight text-white font-sans">
@@ -199,15 +197,24 @@ export const Contact: React.FC = () => {
           </div>
 
           {/* 3D Spline Greeting Robot */}
-          <div className="relative w-64 h-64 sm:w-80 sm:h-80 md:mr-6 flex items-center justify-center spline-wrapper overflow-hidden">
+          <div
+            ref={splineContainerRef}
+            className="relative w-64 h-64 sm:w-80 sm:h-80 md:mr-6 flex items-center justify-center spline-wrapper overflow-hidden"
+          >
             {/* Glow backdrop */}
             <div className="absolute w-[80%] h-[80%] rounded-full bg-purple-accent/10 blur-3xl pointer-events-none" />
 
-            <Spline
-              scene="https://prod.spline.design/J2LicIoetKnSLiK1/scene.splinecode"
-              className="w-full h-full"
-              onLoad={handleSplineLoad}
-            />
+            {isSplineNear && (
+              <SplineErrorBoundary>
+                <Suspense fallback={null}>
+                  <Spline
+                    scene="https://prod.spline.design/J2LicIoetKnSLiK1/scene.splinecode"
+                    className="w-full h-full"
+                    onLoad={handleSplineLoad}
+                  />
+                </Suspense>
+              </SplineErrorBoundary>
+            )}
           </div>
         </div>
 

@@ -23,8 +23,18 @@
     <meta property="twitter:title" content="aryankhandare.dev" />
     <meta property="twitter:description" content="Futuristic AI developer portfolio of Aryan Khandare. Designing AI-powered products, deep learning systems, and premium full stack experiences." />
 
-    <!-- Hero portrait preload: fetch during preloader phase so the image is ready before animation fires -->
-    <link rel="preload" as="image" href="/src/assets/aryan_home_nobg.png" />
+    <!-- Preconnect to external font and icon CDNs -->
+    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+
+    <!-- Fonts loaded directly via <link> rather than render-blocking CSS @import -->
+    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" />
+
+    <!-- Hero portrait preload: fetch during preloader phase so the WebP image is ready before animation fires -->
+    <link rel="preload" as="image" type="image/webp" href="/src/assets/aryan_home_nobg.webp" fetchpriority="high" />
 
   </head>
   <body>

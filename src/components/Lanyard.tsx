@@ -1,7 +1,7 @@
 /// <reference path="../global.d.ts" />
 /* eslint-disable react/no-unknown-property */
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, extend, useFrame } from '@react-three/fiber';
 import { useGLTF, useTexture, Environment, Lightformer } from '@react-three/drei';
 import {
@@ -15,13 +15,27 @@ import {
 import type { RigidBodyProps } from '@react-three/rapier';
 import { MeshLineGeometry, MeshLineMaterial } from 'meshline';
 import * as THREE from 'three';
+import { useViewportPresence } from '../lib/useNearViewport';
 
 // Import local assets from their copied project paths using Vite asset URL queries
 import cardGLB from '../assets/lanyard/card.glb?url';
 import lanyard from '../assets/lanyard/lanyard.png?url';
-import cardBlank from '../assets/lanyard/card_blank.png?url';
+import cardBlank from '../assets/lanyard/card_blank.webp?url';
 
 extend({ MeshLineGeometry, MeshLineMaterial });
+
+let preloadedLanyard = false;
+export function preloadLanyardAssets(): void {
+  if (preloadedLanyard) return;
+  preloadedLanyard = true;
+  useGLTF.preload(cardGLB);
+  useTexture.preload(lanyard);
+  useTexture.preload(cardBlank);
+}
+
+const DESKTOP_LINE_RES: [number, number] = [1000, 1000];
+const MOBILE_LINE_RES: [number, number] = [1000, 2000];
+const BAND_REPEAT: [number, number] = [-4, 1];
 
 interface LanyardProps {
   position?: [number, number, number];
@@ -38,30 +52,38 @@ export default function Lanyard({
   transparent = true,
   anchorPosition = [0, 4, 0]
 }: LanyardProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Pre-mount quietly well before entering view while frameloop stays paused until visible
+  const { isNear, isVisible } = useViewportPresence(containerRef, '1400px 0px');
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth < 768);
 
   useEffect(() => {
     const handleResize = (): void => setIsMobile(window.innerWidth < 768);
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   return (
-    <div className="relative z-0 w-full h-full flex justify-center items-center transform scale-100 origin-center">
-      <Canvas
-        camera={{ 
-          position: isMobile ? [position[0], position[1], position[2] + 4] : position, 
-          fov: isMobile ? fov + 8 : fov 
-        }}
-        dpr={[1, isMobile ? 1.5 : 2]}
-        gl={{ alpha: transparent }}
-        onCreated={({ gl }) => gl.setClearColor(new THREE.Color(0x000000), transparent ? 0 : 1)}
-      >
+    <div
+      ref={containerRef}
+      className="relative z-0 w-full h-full flex justify-center items-center transform scale-100 origin-center"
+    >
+      {isNear && (
+        <Canvas
+          camera={{ 
+            position: isMobile ? [position[0], position[1], position[2] + 4] : position, 
+            fov: isMobile ? fov + 8 : fov 
+          }}
+          dpr={[1, 1.5]}
+          frameloop={isVisible ? 'always' : 'demand'}
+          gl={{ alpha: transparent, powerPreference: 'high-performance' }}
+          onCreated={({ gl }) => gl.setClearColor(new THREE.Color(0x000000), transparent ? 0 : 1)}
+        >
         <ambientLight intensity={Math.PI} />
-        <Physics gravity={gravity} timeStep={isMobile ? 1 / 30 : 1 / 60}>
+        <Physics gravity={gravity} timeStep={isMobile ? 1 / 30 : 1 / 60} paused={!isVisible}>
           <Band isMobile={isMobile} anchorPosition={anchorPosition} />
         </Physics>
-        <Environment blur={0.75}>
+        <Environment resolution={128} frames={1} blur={0.75}>
           <Lightformer
             intensity={2}
             color="white"
@@ -91,7 +113,8 @@ export default function Lanyard({
             scale={[100, 10, 1]}
           />
         </Environment>
-      </Canvas>
+        </Canvas>
+      )}
     </div>
   );
 }
@@ -111,28 +134,55 @@ function Band({ maxSpeed = 50, minSpeed = 0, isMobile = false, anchorPosition = 
   const j3 = useRef<any>(null);
   const card = useRef<any>(null);
 
-  const vec = new THREE.Vector3();
-  const ang = new THREE.Vector3();
-  const rot = new THREE.Vector3();
-  const dir = new THREE.Vector3();
+  const { vec, ang, rot, dir } = useMemo(
+    () => ({
+      vec: new THREE.Vector3(),
+      ang: new THREE.Vector3(),
+      rot: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+    }),
+    []
+  );
 
-  const segmentProps: any = {
-    type: 'dynamic' as RigidBodyProps['type'],
-    canSleep: true,
-    colliders: false,
-    angularDamping: 4,
-    linearDamping: 4
-  };
+  const segmentCount = isMobile ? 16 : 32;
+  const bandPoints = useMemo(
+    () => Array.from({ length: segmentCount + 1 }, () => new THREE.Vector3()),
+    [segmentCount]
+  );
+
+  const segmentProps: any = useMemo(
+    () => ({
+      type: 'dynamic' as RigidBodyProps['type'],
+      canSleep: true,
+      colliders: false,
+      angularDamping: 4,
+      linearDamping: 4,
+    }),
+    []
+  );
 
   const { nodes, materials } = useGLTF(cardGLB) as any;
   const texture = useTexture(lanyard);
   const cardTexture = useTexture(cardBlank);
-  cardTexture.flipY = false;
-  cardTexture.colorSpace = THREE.SRGBColorSpace;
-  const [curve] = useState(
-    () =>
-      new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()])
-  );
+
+  useEffect(() => {
+    cardTexture.flipY = false;
+    cardTexture.colorSpace = THREE.SRGBColorSpace;
+    cardTexture.needsUpdate = true;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.needsUpdate = true;
+  }, [cardTexture, texture]);
+
+  const [curve] = useState(() => {
+    const c = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+    ]);
+    c.curveType = 'chordal';
+    return c;
+  });
   const [dragged, drag] = useState<false | THREE.Vector3>(false);
   const [hovered, hover] = useState(false);
 
@@ -178,15 +228,15 @@ function Band({ maxSpeed = 50, minSpeed = 0, isMobile = false, anchorPosition = 
       curve.points[1].copy(j2.current.lerped);
       curve.points[2].copy(j1.current.lerped);
       curve.points[3].copy(fixed.current.translation());
-      band.current.geometry.setPoints(curve.getPoints(isMobile ? 16 : 32));
+      for (let i = 0; i <= segmentCount; i++) {
+        curve.getPoint(i / segmentCount, bandPoints[i]);
+      }
+      band.current.geometry.setPoints(bandPoints);
       ang.copy(card.current.angvel());
       rot.copy(card.current.rotation());
       card.current.setAngvel({ x: ang.x, y: ang.y - rot.y * 0.25, z: ang.z });
     }
   });
-
-  curve.curveType = 'chordal';
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
 
   return (
     <>
@@ -225,7 +275,7 @@ function Band({ maxSpeed = 50, minSpeed = 0, isMobile = false, anchorPosition = 
             <mesh geometry={nodes.card.geometry}>
               <meshPhysicalMaterial
                 map={cardTexture}
-                map-anisotropy={16}
+                map-anisotropy={8}
                 clearcoat={isMobile ? 0 : 1}
                 clearcoatRoughness={0.15}
                 roughness={0.9}
@@ -242,10 +292,10 @@ function Band({ maxSpeed = 50, minSpeed = 0, isMobile = false, anchorPosition = 
         <meshLineMaterial
           color="white"
           depthTest={false}
-          resolution={isMobile ? [1000, 2000] : [1000, 1000]}
+          resolution={isMobile ? MOBILE_LINE_RES : DESKTOP_LINE_RES}
           useMap
           map={texture}
-          repeat={[-4, 1]}
+          repeat={BAND_REPEAT}
           lineWidth={1}
         />
       </mesh>

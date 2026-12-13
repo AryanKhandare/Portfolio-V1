@@ -1,8 +1,11 @@
-import React, { useRef } from 'react';
-import Lanyard from '../components/Lanyard';
+import React, { Suspense, lazy, useRef } from 'react';
+import { useViewportPresence } from '../lib/useNearViewport';
+
+const Lanyard = lazy(() => import('../components/Lanyard'));
 
 export const IdentityCard: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { isNear } = useViewportPresence(containerRef, '1500px 0px');
   const text = "Let's create something extraordinary together! •";
 
   return (
@@ -43,7 +46,11 @@ export const IdentityCard: React.FC = () => {
 
       {/* 2. Full screen Lanyard Canvas (z-10, lanyard anchor at [0, 4.0, 0], camera at z = 18 to match reference scale and allow card to swing fully) */}
       <div className="absolute inset-0 z-10 w-full h-full flex items-center justify-center">
-        <Lanyard position={[0, 0, 18]} gravity={[0, -40, 0]} anchorPosition={[0, 4.0, 0]} />
+        {isNear && (
+          <Suspense fallback={null}>
+            <Lanyard position={[0, 0, 18]} gravity={[0, -40, 0]} anchorPosition={[0, 4.0, 0]} />
+          </Suspense>
+        )}
       </div>
     </section>
   );

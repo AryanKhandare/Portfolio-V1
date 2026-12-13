@@ -1,41 +1,8 @@
 import React from 'react';
-
-interface Experiment {
-  title: string;
-  tag: string;
-  status: 'active' | 'alpha' | 'research';
-  statusText: string;
-  description: string;
-  codeSnippet: string;
-}
+import { usePortfolio } from '../context/PortfolioContext';
 
 export const CurrentlyBuilding: React.FC = () => {
-  const experimentsList: Experiment[] = [
-    {
-      title: 'AetherVoice AI',
-      tag: 'VOICE SYNTHESIS',
-      status: 'active',
-      statusText: 'TRAINING MODEL',
-      description: 'Developing high-fidelity, low-latency conversational speech synthesis cloning, utilizing WebRTC and PyTorch backends.',
-      codeSnippet: 'import voice_cloner as vc\nmodel = vc.load("aethervoice-v2")\nmodel.synthesize(text, voice_reference)',
-    },
-    {
-      title: 'Deepfake Classifier',
-      tag: 'COMPUTER VISION',
-      status: 'alpha',
-      statusText: 'TESTING SYSTEM',
-      description: 'Building deep neural network classification tools detecting minor facial compression and warp artifacts in spatial-temporal domains.',
-      codeSnippet: 'def detect_deepfake(frame):\n  face = crop_face(frame)\n  return classifier.predict(face)',
-    },
-    {
-      title: 'AutoRAG Multi-Agent',
-      tag: 'LLM & AGENTS',
-      status: 'research',
-      statusText: 'PROTOTYPING',
-      description: 'An autonomous agent network routing semantic knowledge queries dynamically across separate vector stores depending on target confidence.',
-      codeSnippet: 'agent = AutoRAGAgent(stores=[pincone_db, chroma_db])\nresponse = agent.route(query)',
-    },
-  ];
+  const { currentlyBuilding: experimentsList } = usePortfolio();
 
   return (
     <section

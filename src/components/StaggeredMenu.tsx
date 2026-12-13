@@ -1,5 +1,7 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
+import HeroSoundButton from './HeroSoundButton';
+import { usePortfolioNavigation } from '../context/NavigationContext';
 
 export interface StaggeredMenuItem {
   label: string;
@@ -69,6 +71,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
 
   const toggleBtnRef = useRef<HTMLButtonElement | null>(null);
   const busyRef = useRef(false);
+  const { navigateToSection } = usePortfolioNavigation();
 
   const itemEntranceTweenRef = useRef<gsap.core.Tween | null>(null);
 
@@ -364,19 +367,11 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
   }, [playClose, animateIcon, animateColor, animateText, onMenuClose]);
 
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement | HTMLDivElement>, href: string) => {
-    if (href.startsWith('#')) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (href.startsWith('#') || href.startsWith('/')) {
       e.preventDefault();
       closeMenu();
-      const id = href.substring(1);
-      const element = document.getElementById(id);
-      if (element) {
-        const lenis = (window as any).lenis;
-        if (lenis) {
-          lenis.scrollTo(element);
-        } else {
-          element.scrollIntoView({ behavior: 'smooth' });
-        }
-      }
+      navigateToSection(href);
     }
   };
 
@@ -440,7 +435,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
         >
           {/* Logo / Brand Name */}
           <div
-            onClick={(e) => handleLinkClick(e, '#hero')}
+            onClick={(e) => handleLinkClick(e, '/')}
             className={`group flex items-center gap-2 font-heading font-medium text-sm md:text-base tracking-wide cursor-pointer transition-all duration-500 pointer-events-auto select-none ${
               open ? 'text-black' : 'text-white'
             }`}
@@ -456,34 +451,38 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-8 pointer-events-auto">
-            {/* Experience, Projects, Contact - hidden when menu is open */}
+          <div className="flex items-center gap-6 md:gap-8 pointer-events-auto">
+            {/* Sound Icon + Experience, Projects, Contact - hidden when menu is open */}
             <div
-              className={`hidden md:flex items-center gap-8 mr-4 transition-all duration-500 ${
+              className={`flex items-center gap-6 md:gap-8 mr-0 md:mr-4 transition-all duration-500 ${
                 open ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
               }`}
             >
-              <a
-                href="#experience"
-                onClick={(e) => handleLinkClick(e, '#experience')}
-                className="text-white/70 hover:text-white text-sm font-medium tracking-wide uppercase transition-all duration-300 relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-white after:transition-all after:duration-300 hover:after:w-full"
-              >
-                Experience
-              </a>
-              <a
-                href="#projects"
-                onClick={(e) => handleLinkClick(e, '#projects')}
-                className="text-white/70 hover:text-white text-sm font-medium tracking-wide uppercase transition-all duration-300 relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-white after:transition-all after:duration-300 hover:after:w-full"
-              >
-                Projects
-              </a>
-              <a
-                href="#contact"
-                onClick={(e) => handleLinkClick(e, '#contact')}
-                className="text-white/70 hover:text-white text-sm font-medium tracking-wide uppercase transition-all duration-300 relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-white after:transition-all after:duration-300 hover:after:w-full"
-              >
-                Contact
-              </a>
+              <HeroSoundButton />
+
+              <div className="hidden md:flex items-center gap-8">
+                <a
+                  href="/experience"
+                  onClick={(e) => handleLinkClick(e, '/experience')}
+                  className="text-white/70 hover:text-white text-sm font-medium tracking-wide uppercase transition-all duration-300 relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-white after:transition-all after:duration-300 hover:after:w-full"
+                >
+                  Experience
+                </a>
+                <a
+                  href="/projects"
+                  onClick={(e) => handleLinkClick(e, '/projects')}
+                  className="text-white/70 hover:text-white text-sm font-medium tracking-wide uppercase transition-all duration-300 relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-white after:transition-all after:duration-300 hover:after:w-full"
+                >
+                  Projects
+                </a>
+                <a
+                  href="/contact"
+                  onClick={(e) => handleLinkClick(e, '/contact')}
+                  className="text-white/70 hover:text-white text-sm font-medium tracking-wide uppercase transition-all duration-300 relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-white after:transition-all after:duration-300 hover:after:w-full"
+                >
+                  Contact
+                </a>
+              </div>
             </div>
 
             <button

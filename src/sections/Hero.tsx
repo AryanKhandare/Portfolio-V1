@@ -1,34 +1,53 @@
-import React from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useRef } from 'react';
+import { motion, useInView } from 'framer-motion';
 import ScrollVelocityMarquee from '../components/ScrollVelocityMarquee';
-import aryanPortrait from '../assets/aryan_home_nobg.png';
+import aryanPortrait from '../assets/aryan_home_nobg.webp';
 import { ArrowDownRight } from 'lucide-react';
-import lottie from 'lottie-web';
 import globeAnimation from '../assets/6210a43c-116a-11ee-bcdf-fbbea3279ef0.json';
 
-// Lightweight, React 19 compatible Lottie player wrapper using lottie-web directly
-const LottiePlayer: React.FC<{ animationData: any; className?: string }> = ({ animationData, className }) => {
-  const elementRef = React.useRef<HTMLDivElement>(null);
+// Lightweight, React 19 compatible Lottie player that lazy-loads the eval-free canvas player
+const LottiePlayer: React.FC<{ animationData: any; className?: string; isVisible?: boolean }> = ({
+  animationData,
+  className,
+  isVisible = true,
+}) => {
+  const elementRef = useRef<HTMLDivElement>(null);
+  const animRef = useRef<{ play: () => void; pause: () => void; destroy: () => void } | null>(null);
 
-  React.useEffect(() => {
-    if (!elementRef.current) return;
+  useEffect(() => {
+    let cancelled = false;
+    const container = elementRef.current;
+    if (!container) return;
 
-    const anim = lottie.loadAnimation({
-      container: elementRef.current,
-      renderer: 'canvas',
-      loop: true,
-      autoplay: true,
-      animationData: animationData,
-      rendererSettings: {
-        preserveAspectRatio: 'xMidYMid meet',
-        clearCanvas: true
-      }
+    void import('lottie-web/build/player/lottie_light_canvas').then((mod) => {
+      if (cancelled || !elementRef.current) return;
+      const lottie = mod.default;
+      const anim = lottie.loadAnimation({
+        container: elementRef.current,
+        renderer: 'canvas',
+        loop: true,
+        autoplay: isVisible,
+        animationData,
+        rendererSettings: {
+          preserveAspectRatio: 'xMidYMid meet',
+          clearCanvas: true,
+        },
+      });
+      animRef.current = anim;
     });
 
     return () => {
-      anim.destroy();
+      cancelled = true;
+      animRef.current?.destroy();
+      animRef.current = null;
     };
   }, [animationData]);
+
+  useEffect(() => {
+    if (!animRef.current) return;
+    if (isVisible) animRef.current.play();
+    else animRef.current.pause();
+  }, [isVisible]);
 
   return <div ref={elementRef} className={className} />;
 };
@@ -38,8 +57,12 @@ interface HeroProps {
 }
 
 export const Hero: React.FC<HeroProps> = ({ startAnimation = false }) => {
+  const heroRef = useRef<HTMLElement>(null);
+  const isHeroVisible = useInView(heroRef, { amount: 0.05 });
+
   return (
     <section
+      ref={heroRef}
       id="hero"
       className="relative min-h-screen w-full flex flex-col justify-between overflow-hidden bg-[#999f9e] text-white pt-28 pb-4 md:pb-8"
     >
@@ -68,9 +91,10 @@ export const Hero: React.FC<HeroProps> = ({ startAnimation = false }) => {
         <img
           src={aryanPortrait}
           alt="Aryan Khandare Portrait"
-          // @ts-ignore — fetchpriority is a valid HTML attribute, TS types lag behind the spec
-          fetchpriority="high"
-          decoding="sync"
+          width={800}
+          height={900}
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-contain select-none scale-110 md:scale-115 origin-bottom"
           style={{ transform: 'translateZ(0)' }}
         />
@@ -97,6 +121,7 @@ export const Hero: React.FC<HeroProps> = ({ startAnimation = false }) => {
               <span className="group-hover:scale-110 transition-transform duration-500 flex items-center justify-center w-8 h-8 md:w-10 md:h-10">
                 <LottiePlayer
                   animationData={globeAnimation}
+                  isVisible={isHeroVisible}
                   className="w-full h-full opacity-85 group-hover:opacity-100 transition-opacity"
                 />
               </span>
@@ -137,7 +162,7 @@ export const Hero: React.FC<HeroProps> = ({ startAnimation = false }) => {
           style={{ willChange: 'transform, opacity' }}
           className="absolute bottom-[6vh] left-0 w-full z-20 select-none pointer-events-none"
         >
-          <ScrollVelocityMarquee text="Aryan Khandare — " baseVelocity={2.2} className="py-2" />
+          <ScrollVelocityMarquee text="Aryan Khandare — " baseVelocity={2.2} isVisible={isHeroVisible} className="py-2" />
         </motion.div>
       )}
     </section>

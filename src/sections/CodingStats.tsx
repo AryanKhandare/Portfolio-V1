@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { Code, ShieldCheck, TrendingUp } from 'lucide-react';
 import { GitHubCalendar } from 'react-github-calendar';
 import { motion } from 'framer-motion';
-import AICoreCanvas from '../components/AICoreCanvas';
+import { usePortfolio } from '../context/PortfolioContext';
+import { useViewportPresence } from '../lib/useNearViewport';
+
+const AICoreCanvas = lazy(() => import('../components/AICoreCanvas'));
 
 interface GitHubStats {
   publicRepos: number;
@@ -15,8 +18,9 @@ interface GitHubStats {
 const CACHE_KEY = 'github_stats_cache_aryankhandare_v2';
 const CACHE_EXPIRY = 2 * 60 * 60 * 1000; // 2 hours
 
-const fetchStats = async (): Promise<GitHubStats> => {
-  const cached = localStorage.getItem(CACHE_KEY);
+const fetchStats = async (username = 'AryanKhandare'): Promise<GitHubStats> => {
+  const cacheKey = `${CACHE_KEY}_${username}`;
+  const cached = localStorage.getItem(cacheKey);
   if (cached) {
     try {
       const parsed = JSON.parse(cached);
@@ -38,8 +42,6 @@ const fetchStats = async (): Promise<GitHubStats> => {
   };
 
   try {
-    const username = 'AryanKhandare';
-    
     // Fetch profile for repository count & followers
     const profilePromise = fetch(`https://api.github.com/users/${username}`)
       .then(res => res.ok ? res.json() : null)
@@ -79,7 +81,7 @@ const fetchStats = async (): Promise<GitHubStats> => {
 
     await Promise.allSettled([profilePromise, starsPromise, prsPromise, contributionsPromise]);
 
-    localStorage.setItem(CACHE_KEY, JSON.stringify({
+    localStorage.setItem(cacheKey, JSON.stringify({
       timestamp: Date.now(),
       data: stats
     }));
@@ -165,15 +167,25 @@ const ProgressLine: React.FC<{ label: string; current: number; total: number; co
 };
 
 export const CodingStats: React.FC = () => {
+  const { codingStatsConfig } = usePortfolio();
+  const sectionRef = useRef<HTMLElement>(null);
+  const { isNear: isSectionNear } = useViewportPresence(sectionRef, '600px 0px');
   const [stats, setStats] = useState<GitHubStats | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchStats().then(data => {
+    if (!isSectionNear) return;
+    setLoading(true);
+    fetchStats(codingStatsConfig.githubUsername).then(data => {
       setStats(data);
       setLoading(false);
     });
-  }, []);
+    // Pre-warm the heavy IdentityCard (Rapier + GLB) & Contact (Spline) modules well before scrolling down
+    void import('./IdentityCard');
+    void import('../components/Lanyard').then((m) => m.preloadLanyardAssets?.());
+    void import('./Contact');
+    void import('@splinetool/react-spline');
+  }, [codingStatsConfig.githubUsername, isSectionNear]);
 
   // Frame container animations
   const sectionVariants = {
@@ -194,15 +206,18 @@ export const CodingStats: React.FC = () => {
   };
 
   const badgeData = {
-    name: "Azure Data Fundamentals",
-    description: "DP-900 Certified",
-    image: "/badges/microsoft-certified-azure-data-fundamentals.png",
+    name: codingStatsConfig.certification.name,
+    description: codingStatsConfig.certification.description,
+    image: codingStatsConfig.certification.imageUrl,
+    logId: codingStatsConfig.certification.logId,
+    statusText: codingStatsConfig.certification.statusText,
     color: "rgba(59,130,246,0.06)",
     borderColor: "rgba(59,130,246,0.15)"
   };
 
   return (
     <section
+      ref={sectionRef}
       id="coding-stats"
       className="relative w-full bg-bg-dark text-white px-6 pt-16 pb-20 lg:pt-20 lg:pb-24 overflow-hidden border-t border-white/5"
     >
@@ -259,7 +274,7 @@ export const CodingStats: React.FC = () => {
                 <div className="flex justify-start items-center overflow-x-auto py-2 pr-2 scrollbar-none w-full select-none">
                   <div className="min-w-[620px] sm:min-w-0 w-full text-white/95 filter brightness-105">
                     <GitHubCalendar
-                      username="AryanKhandare"
+                      username={codingStatsConfig.githubUsername}
                       colorScheme="dark"
                       theme={{
                         dark: ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353']
@@ -327,13 +342,17 @@ export const CodingStats: React.FC = () => {
 
               {/* Three.js AI Core Centerpiece */}
               <div className="relative flex-1 min-h-[300px]">
-                <AICoreCanvas />
+                {isSectionNear && (
+                  <Suspense fallback={null}>
+                    <AICoreCanvas />
+                  </Suspense>
+                )}
                 
                 {/* Embedded Floating HUD stats telemetry details overlay */}
                 <div className="absolute bottom-4 left-4 z-20 flex flex-col gap-1 pointer-events-none text-left">
-                  <span className="text-[8px] text-gray-500 font-mono leading-none">CLK_FREQ: 4.8 GHZ</span>
-                  <span className="text-[8px] text-gray-500 font-mono leading-none">NEURAL_NODES: 2,048</span>
-                  <span className="text-[8px] text-gray-500 font-mono leading-none">MODEL_WEIGHTS: 16B FP8</span>
+                  <span className="text-[8px] text-gray-500 font-mono leading-none">CLK_FREQ: {codingStatsConfig.neuralCore.clkFreq}</span>
+                  <span className="text-[8px] text-gray-500 font-mono leading-none">NEURAL_NODES: {codingStatsConfig.neuralCore.neuralNodes}</span>
+                  <span className="text-[8px] text-gray-500 font-mono leading-none">MODEL_WEIGHTS: {codingStatsConfig.neuralCore.modelWeights}</span>
                 </div>
                 <div className="absolute top-4 right-4 z-20 pointer-events-none text-right">
                   <span className="text-[8px] text-cyan-accent font-mono leading-none tracking-widest animate-pulse">PROCESSING</span>
@@ -361,13 +380,34 @@ export const CodingStats: React.FC = () => {
 
               <div className="flex flex-col sm:flex-row items-center gap-5 my-1">
                 {/* SVG Progress Ring */}
-                <LeetCodeCircularProgress solved={500} total={720} />
+                <LeetCodeCircularProgress
+                  solved={codingStatsConfig.leetcode.totalSolved}
+                  total={codingStatsConfig.leetcode.totalGoal}
+                />
 
                 {/* Progress bars split */}
                 <div className="flex flex-col gap-2.5 w-full">
-                  <ProgressLine label="Easy" current={180} total={220} colorClass="bg-emerald-500" glowColor="rgba(16,185,129,0.3)" />
-                  <ProgressLine label="Medium" current={280} total={400} colorClass="bg-amber-500" glowColor="rgba(245,158,11,0.3)" />
-                  <ProgressLine label="Hard" current={40} total={100} colorClass="bg-rose-500" glowColor="rgba(244,63,94,0.3)" />
+                  <ProgressLine
+                    label="Easy"
+                    current={codingStatsConfig.leetcode.easySolved}
+                    total={codingStatsConfig.leetcode.easyTotal}
+                    colorClass="bg-emerald-500"
+                    glowColor="rgba(16,185,129,0.3)"
+                  />
+                  <ProgressLine
+                    label="Medium"
+                    current={codingStatsConfig.leetcode.mediumSolved}
+                    total={codingStatsConfig.leetcode.mediumTotal}
+                    colorClass="bg-amber-500"
+                    glowColor="rgba(245,158,11,0.3)"
+                  />
+                  <ProgressLine
+                    label="Hard"
+                    current={codingStatsConfig.leetcode.hardSolved}
+                    total={codingStatsConfig.leetcode.hardTotal}
+                    colorClass="bg-rose-500"
+                    glowColor="rgba(244,63,94,0.3)"
+                  />
                 </div>
               </div>
 
@@ -375,15 +415,15 @@ export const CodingStats: React.FC = () => {
               <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/5 text-center font-mono">
                 <div>
                   <span className="text-[8px] text-gray-500 block uppercase">Global Rank</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block">Top 6.8%</span>
+                  <span className="text-xs font-bold text-white mt-0.5 block">{codingStatsConfig.leetcode.globalRank}</span>
                 </div>
                 <div>
                   <span className="text-[8px] text-gray-500 block uppercase">Rating</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block">1,842</span>
+                  <span className="text-xs font-bold text-white mt-0.5 block">{codingStatsConfig.leetcode.rating}</span>
                 </div>
                 <div>
                   <span className="text-[8px] text-gray-500 block uppercase">Streak</span>
-                  <span className="text-xs font-bold text-cyan-accent mt-0.5 block">24 Days</span>
+                  <span className="text-xs font-bold text-cyan-accent mt-0.5 block">{codingStatsConfig.leetcode.streak}</span>
                 </div>
               </div>
             </div>
@@ -399,7 +439,7 @@ export const CodingStats: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold font-heading text-white tracking-wide">VERIFIED KNOWLEDGE VAULT</h3>
-                  <span className="text-[10px] text-gray-500 font-mono">SYSTEM LOG: DP-900_CERT</span>
+                  <span className="text-[10px] text-gray-500 font-mono">SYSTEM LOG: {badgeData.logId}</span>
                 </div>
               </div>
 
@@ -421,6 +461,10 @@ export const CodingStats: React.FC = () => {
                   <img
                     src={badgeData.image}
                     alt={badgeData.name}
+                    width={96}
+                    height={96}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-contain filter brightness-110 drop-shadow-[0_3px_6px_rgba(0,0,0,0.5)]"
                   />
                 </div>
@@ -433,7 +477,7 @@ export const CodingStats: React.FC = () => {
                   </span>
                   <span className="inline-flex items-center gap-1 mt-2.5 text-[8px] font-bold text-emerald-400 font-mono bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded w-fit uppercase tracking-wider">
                     <span className="w-1 h-1 bg-emerald-400 rounded-full animate-ping" />
-                    Verified Active
+                    {badgeData.statusText}
                   </span>
                 </div>
               </div>

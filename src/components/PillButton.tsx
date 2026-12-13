@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 interface PillButtonProps {
   href?: string;
   download?: boolean;
-  onClick?: () => void;
+  onClick?: (e: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => void;
   label: string;
   icon?: React.ReactNode;
   className?: string; // Tailwinds classes for padding, borders, typography, initial background, etc.

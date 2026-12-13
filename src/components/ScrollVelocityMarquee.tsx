@@ -9,11 +9,13 @@ import {
 interface ScrollVelocityMarqueeProps {
   text: string;
   baseVelocity?: number;
+  isVisible?: boolean;
   className?: string;
 }
 
 export const ScrollVelocityMarquee: React.FC<ScrollVelocityMarqueeProps> = ({
   text,
+  isVisible = true,
   className = '',
 }) => {
   const baseX = useMotionValue(0);
@@ -26,6 +28,7 @@ export const ScrollVelocityMarquee: React.FC<ScrollVelocityMarqueeProps> = ({
   const lastScrollY = useRef(0);
 
   useEffect(() => {
+    if (!isVisible) return;
     lastScrollY.current = window.scrollY;
 
     const handleScroll = () => {
@@ -46,7 +49,7 @@ export const ScrollVelocityMarquee: React.FC<ScrollVelocityMarqueeProps> = ({
     return () => {
       window.removeEventListener('scroll', handleScroll);
     };
-  }, []);
+  }, [isVisible]);
 
   // Helper to wrap the percentage value between -25% and 0% for seamless looping
   const wrap = (min: number, max: number, v: number) => {
@@ -57,6 +60,7 @@ export const ScrollVelocityMarquee: React.FC<ScrollVelocityMarqueeProps> = ({
   const x = useTransform(baseX, (v: number) => `${wrap(-25, 0, v)}%`);
 
   useAnimationFrame((_time, delta) => {
+    if (!isVisible) return;
     // Frame-rate independent exponential decay of scroll speed contribution back to 0
     // Math.exp(-6 * timeInSeconds) decays ~63% of the scroll input every 166ms
     const decayFactor = Math.exp(-6 * (delta / 1000));

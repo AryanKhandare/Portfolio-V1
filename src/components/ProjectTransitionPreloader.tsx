@@ -4,7 +4,7 @@ import { gsap } from 'gsap';
 interface ProjectTransitionPreloaderProps {
   projectName: string;
   direction: 'enter' | 'exit';
-  onTransitionHalfway: () => void;
+  onTransitionHalfway: () => void | Promise<void>;
   onTransitionComplete: () => void;
 }
 
@@ -28,6 +28,9 @@ export const ProjectTransitionPreloader: React.FC<ProjectTransitionPreloaderProp
   useEffect(() => {
     if (!containerRef.current) return;
 
+    let cancelled = false;
+    let exitTl: gsap.core.Timeline | null = null;
+
     const lenis = (window as any).lenis;
     if (lenis) lenis.stop();
     document.body.style.overflow = 'hidden';
@@ -37,14 +40,16 @@ export const ProjectTransitionPreloader: React.FC<ProjectTransitionPreloaderProp
 
     // Phase 1 — Enter timeline
     const enterTl = gsap.timeline({
-      onComplete: () => {
-        // Fire halfway callback (swap underlying content)
-        halfwayRef.current();
+      onComplete: async () => {
+        // Wait for halfway callback (including async scroll/section restoration)
+        // before lifting the curtain so no Hero/top-of-page frame ever flashes.
+        await Promise.resolve(halfwayRef.current());
+        if (cancelled) return;
 
         // Phase 2 — Exit timeline (separate from enter context)
-        const exitTl = gsap.timeline({
+        exitTl = gsap.timeline({
           onComplete: () => {
-            completeRef.current();
+            if (!cancelled) completeRef.current();
           },
         });
 
@@ -132,9 +137,11 @@ export const ProjectTransitionPreloader: React.FC<ProjectTransitionPreloaderProp
     enterTl.to({}, { duration: 0.25 });
 
     return () => {
+      cancelled = true;
       enterTl.kill();
+      exitTl?.kill();
     };
-  }, [projectName]);
+  }, []);
 
   const displayText = direction === 'exit' ? 'Back to Projects' : `Opening ${projectName}`;
   const subtitleText = direction === 'exit'
@@ -170,7 +177,7 @@ export const ProjectTransitionPreloader: React.FC<ProjectTransitionPreloaderProp
       <div className="my-auto relative z-10 overflow-hidden py-4">
         <div
           ref={textRef}
-          className="flex flex-wrap gap-x-6 text-4xl sm:text-6xl md:text-8xl font-black font-heading tracking-tight text-white uppercase"
+          className="flex flex-wrap gap-x-6 text-4xl sm:text-6xl md:text-8xl font-black font-projects tracking-tight text-white uppercase"
         >
           {words.map((word, wIdx) => (
             <span key={wIdx} className="inline-block whitespace-nowrap overflow-hidden py-2">

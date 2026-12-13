@@ -1,331 +1,350 @@
-import React, { useRef, useEffect, useState } from 'react';
-import { motion, useMotionValue, useTransform, useScroll } from 'framer-motion';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { useViewportPresence } from '../lib/useNearViewport';
 
 interface BackgroundRibbonProps {
-  pathType: 'hero' | 'about' | 'projects' | 'techstack' | 'experience';
+  pathType?: 'hero' | 'about' | 'projects' | 'techstack' | 'experience';
   className?: string;
 }
 
-export const BackgroundRibbon: React.FC<BackgroundRibbonProps> = ({ 
-  pathType,
-  className = "absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0"
-}) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [dimensions, setDimensions] = useState({ width: 1200, height: 800 });
+const RIBBON_VERTEX_SHADER = /* glsl */ `
+  attribute vec3 aSpinePos;
 
-  // Target mouse coordinates relative to container
-  const targetX = useRef(dimensions.width / 2);
-  const targetY = useRef(dimensions.height / 2);
+  uniform float uTime;
+  uniform float uProgress;
+  uniform vec2 uPointerWorld;
+  uniform float uPointerStrength;
 
-  // Current interpolated coordinates (lerp)
-  const currentX = useMotionValue(dimensions.width / 2);
-  const currentY = useMotionValue(dimensions.height / 2);
+  varying vec3 vNormalView;
+  varying vec3 vViewPos;
+  varying vec2 vUv;
+  varying float vTipGlow;
 
-  // Viewport Y progress for drawing progress (0 to 1)
-  const mouseYProgress = useRef(0.5);
+  void main() {
+    vUv = uv;
 
-  // Tracking drawing progress (lerp-based pathLength)
-  const ribbonPathLength = useMotionValue(0);
+    // 1. Progressive scroll reveal with crisp hemispherical dome cap at growing tip
+    float tipSpan = 0.018;
+    float tipFactor = clamp((uProgress - uv.x) / tipSpan, 0.0, 1.0);
+    float tipDome = sqrt(smoothstep(0.0, 1.0, tipFactor));
 
-  // Track if mouse is active inside the section
-  const isMouseActive = useRef(false);
+    float startFactor = clamp(uv.x / 0.014, 0.0, 1.0);
+    float startDome = sqrt(smoothstep(0.0, 1.0, startFactor));
 
-  // Elapsed time for organic wave propagation
-  const time = useMotionValue(0);
+    float capScale = tipDome * startDome;
 
-  // Dashoffset value for flowing pulses along the path
-  const flowOffset = useMotionValue(0);
+    // 2. Smooth idle organic wave travelling along the spline centerline
+    vec3 displacedSpine = aSpinePos;
+    float wavePhase = uv.x * 7.5 - uTime * 1.1;
+    displacedSpine.y += sin(wavePhase) * 0.14;
+    displacedSpine.z += cos(wavePhase * 0.85) * 0.18;
 
-  // Path string motion value (single updates for ultra performance, zero lag)
-  const pathD = useMotionValue("");
+    // 3. Interactive cursor field: gently flexes nearby spline segments in 3D
+    vec2 toSpine = displacedSpine.xy - uPointerWorld;
+    float distSq = dot(toSpine, toSpine);
+    float influence = exp(-distSq * 0.18) * uPointerStrength;
+    vec2 pushDir = distSq > 0.0001 ? normalize(toSpine) : vec2(0.0, 1.0);
+    displacedSpine.xy += pushDir * influence * 0.9;
+    displacedSpine.z += influence * 0.8;
 
-  // Section scroll progress
-  const { scrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ["start end", "end start"]
-  });
+    // Preserve circular cross-section by scaling radial vector from spline centerline
+    vec3 radialOffset = (position - aSpinePos) * capScale;
+    vec3 finalPos = displacedSpine + radialOffset;
 
-  // Track dimensions and bind listeners
-  useEffect(() => {
-    const updateDimensions = () => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        setDimensions({ width: rect.width, height: rect.height });
-        targetX.current = rect.width / 2;
-        targetY.current = rect.height / 2;
-        currentX.set(rect.width / 2);
-        currentY.set(rect.height / 2);
-      }
-    };
+    // Leading-tip energy highlight while drawing on scroll
+    vTipGlow = smoothstep(max(0.0, uProgress - 0.10), uProgress, uv.x) * step(0.02, uProgress);
 
-    updateDimensions();
-    window.addEventListener('resize', updateDimensions);
+    vec4 mvPosition = modelViewMatrix * vec4(finalPos, 1.0);
+    vViewPos = -mvPosition.xyz;
+    vNormalView = normalize(normalMatrix * normal);
 
-    const handleMouseMove = (e: MouseEvent) => {
-      isMouseActive.current = true;
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect();
-        // Mouse coordinate relative to container for wave displacement
-        targetX.current = e.clientX - rect.left;
-        targetY.current = e.clientY - rect.top;
-        // Mouse coordinate relative to viewport height (0 to 1) for path length progress
-        mouseYProgress.current = Math.max(0, Math.min(1, e.clientY / window.innerHeight));
-      }
-    };
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
 
-    const handleMouseLeave = () => {
-      isMouseActive.current = false;
-      targetX.current = dimensions.width / 2;
-      targetY.current = dimensions.height / 2;
-    };
+const RIBBON_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uProgress;
+  uniform float uOpacity;
 
-    const parent = containerRef.current?.parentElement;
-    if (parent) {
-      parent.addEventListener('mousemove', handleMouseMove);
-      parent.addEventListener('mouseleave', handleMouseLeave);
+  varying vec3 vNormalView;
+  varying vec3 vViewPos;
+  varying vec2 vUv;
+  varying float vTipGlow;
+
+  void main() {
+    if (uProgress <= 0.004 || vUv.x > uProgress) {
+      discard;
     }
 
-    // High performance animation loop
-    let animId: number;
-    const tick = () => {
-      const tx = targetX.current;
-      const ty = targetY.current;
-      const cx = currentX.get();
-      const cy = currentY.get();
+    vec3 N = normalize(vNormalView);
+    vec3 V = normalize(vViewPos);
 
-      // Lerp mouse coordinates
-      const nextX = cx + (tx - cx) * 0.03;
-      const nextY = cy + (ty - cy) * 0.03;
-      currentX.set(nextX);
-      currentY.set(nextY);
+    // Sculptural studio key, fill, and Fresnel rim lighting (Lusion cobalt blue palette)
+    vec3 keyDir = normalize(vec3(0.45, 0.85, 0.75));
+    vec3 fillDir = normalize(vec3(-0.7, -0.35, 0.5));
 
-      // Programmatic pathLength drawing calculations
-      let targetProgress = 0;
-      const sProgress = scrollYProgress.get();
+    float keyDiff = max(dot(N, keyDir), 0.0);
+    float wrapDiff = clamp(dot(N, keyDir) * 0.5 + 0.5, 0.0, 1.0);
+    float fillDiff = max(dot(N, fillDir), 0.0);
 
-      // Winding curve entrance-exit scroll envelope
-      let scrollLength = 0;
-      if (sProgress < 0.35) {
-        scrollLength = Math.max(0, Math.min(1, (sProgress - 0.08) / 0.27));
-      } else if (sProgress >= 0.35 && sProgress <= 0.65) {
-        scrollLength = 1;
-      } else {
-        scrollLength = Math.max(0, Math.min(1, 1 - (sProgress - 0.65) / 0.27));
-      }
+    vec3 deepShadow = vec3(0.032, 0.072, 0.44);
+    vec3 baseCobalt = vec3(0.102, 0.184, 0.984);
+    vec3 litCobalt  = vec3(0.30, 0.49, 1.0);
+    vec3 rimGlow    = vec3(0.45, 0.70, 1.0);
 
-      if (isMouseActive.current) {
-        targetProgress = mouseYProgress.current;
-      } else {
-        targetProgress = scrollLength;
-      }
+    vec3 color = mix(deepShadow, baseCobalt, smoothstep(0.05, 0.72, wrapDiff));
+    color = mix(color, litCobalt, pow(keyDiff, 1.55) * 0.62);
+    color += baseCobalt * fillDiff * 0.24;
 
-      // Smooth lerp interpolation for drawing progress
-      const currentProgress = ribbonPathLength.get();
-      ribbonPathLength.set(currentProgress + (targetProgress - currentProgress) * 0.05);
+    // Crisp Fresnel rim separation so self-crossing 3D loops pop against #070709
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.65);
+    color += rimGlow * fresnel * 0.45;
 
-      // Increment wave time and flow offsets
-      const nextTime = time.get() + 0.0035;
-      time.set(nextTime);
-      flowOffset.set(flowOffset.get() - 1.5);
+    // Subtle specular crest along rounded bends
+    vec3 H = normalize(keyDir + V);
+    float spec = pow(max(dot(N, H), 0.0), 26.0);
+    color += vec3(0.68, 0.82, 1.0) * spec * 0.28;
 
-      // Compute and update path D coordinates
-      const { width, height } = dimensions;
-      const innerIsMobile = width < 768;
-      const innerIsTablet = width >= 768 && width < 1024;
-      const mScale = innerIsMobile ? 0.25 : innerIsTablet ? 0.6 : 1.0;
+    // Subtle leading-tip luminance during scroll draw
+    color += rimGlow * vTipGlow * 0.30;
 
-      // Mouse displacement
-      const dx = (nextX - width / 2) * 0.1 * mScale;
-      const dy = (nextY - height / 2) * 0.1 * mScale;
+    gl_FragColor = vec4(color, uOpacity);
+  }
+`;
 
-      // Parallax offset
-      const scrollVal = (sProgress * 300) - 150;
-      const scrollYOffset = scrollVal * (innerIsMobile ? 0.25 : 0.5);
+function buildSplineTubeGeometry(): THREE.TubeGeometry {
+  const controlPoints = [
+    new THREE.Vector3(-8.4, 7.0, -1.6),
+    new THREE.Vector3(-4.8, 3.8, -0.9),
+    new THREE.Vector3(-3.0, -2.4, -1.35), // descends cleanly behind front crossover
+    new THREE.Vector3(-6.2, -2.0, 0.05),
+    new THREE.Vector3(-6.3, 0.75, 0.95),
+    new THREE.Vector3(-2.6, 1.95, 1.45),  // crosses smoothly in front in 3D space (Lusion loop)
+    new THREE.Vector3(2.0, 0.15, 0.35),
+    new THREE.Vector3(5.8, -2.35, 0.85),
+    new THREE.Vector3(9.6, -6.5, 0.25),
+  ];
 
-      // Waves
-      const w1 = Math.sin(nextTime * 1.0) * 35 * mScale;
-      const w2 = Math.cos(nextTime * 0.8) * 30 * mScale;
-      const w3 = Math.sin(nextTime * 1.3) * 40 * mScale;
+  const curve = new THREE.CatmullRomCurve3(controlPoints, false, 'centripetal', 0.5);
+  const tubularSegments = 380;
+  const radialSegments = 28;
+  const radius = 0.40;
 
-      let dString = "";
+  const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
 
-      if (pathType === 'experience') {
-        const startY = height * 0.2 + scrollYOffset + w1;
-        
-        // 1st segment: Enter from left, curve up and down to form first half of loop
-        const cp1x = width * 0.1 + dx;
-        const cp1y = height * -0.1 + scrollYOffset + dy + w2;
-        const cp2x = width * 0.25 + dx;
-        const cp2y = height * 0.2 + scrollYOffset + dy - w3;
-        const p1x = width * 0.18 + dx;
-        const p1y = height * 0.45 + scrollYOffset + w3;
+  // Store exact centerline spine point per vertex for radial dome-taper & centerline bending
+  const posAttr = tubeGeo.attributes.position;
+  const uvAttr = tubeGeo.attributes.uv;
+  const spinePositions = new Float32Array(posAttr.count * 3);
+  const tempPoint = new THREE.Vector3();
 
-        // 2nd segment: Loop down, left, and back up-right to form second half of loop
-        const cp3x = width * 0.12 + dx;
-        const cp3y = height * 0.65 + scrollYOffset + dy + w1;
-        const cp4x = width * 0.05 + dx;
-        const cp4y = height * 0.5 + scrollYOffset + dy - w2;
-        const p2x = width * 0.15 + dx;
-        const p2y = height * 0.3 + scrollYOffset + w2;
+  for (let i = 0; i < posAttr.count; i++) {
+    const u = THREE.MathUtils.clamp(uvAttr.getX(i), 0, 1);
+    curve.getPointAt(u, tempPoint);
+    spinePositions[i * 3] = tempPoint.x;
+    spinePositions[i * 3 + 1] = tempPoint.y;
+    spinePositions[i * 3 + 2] = tempPoint.z;
+  }
 
-        // 3rd segment: Curve down-right and cross the loop
-        const cp5x = width * 0.22 + dx;
-        const cp5y = height * 0.15 + scrollYOffset + dy + w3;
-        const cp6x = width * 0.3 + dx;
-        const cp6y = height * 0.4 + scrollYOffset + dy - w1;
-        const p3x = width * 0.4 + dx;
-        const p3y = height * 0.5 + scrollYOffset + w1;
+  tubeGeo.setAttribute('aSpinePos', new THREE.BufferAttribute(spinePositions, 3));
+  return tubeGeo;
+}
 
-        // 4th segment: Horizontal flow through the middle
-        const cp7x = width * 0.55 + dx;
-        const cp7y = height * 0.55 + scrollYOffset + dy + w2;
-        const cp8x = width * 0.7 + dx;
-        const cp8y = height * 0.45 + scrollYOffset + dy - w3;
-        const p4x = width * 0.8 + dx;
-        const p4y = height * 0.45 + scrollYOffset + w3;
+interface TubularSplineMeshProps {
+  sectionRef: React.RefObject<HTMLDivElement | null>;
+  pointerNdcRef: React.MutableRefObject<{ x: number; y: number; active: boolean }>;
+}
 
-        // 5th segment: Plunge down-right to the bottom right corner
-        const cp9x = width * 0.9 + dx;
-        const cp9y = height * 0.45 + scrollYOffset + dy + w1;
-        const cp10x = width * 0.95 + dx + Math.cos(nextTime) * 15 * mScale;
-        const cp10y = height * 0.7 + scrollYOffset + dy - w2;
-        const endX = width + 120;
-        const endY = height * 0.9 + scrollYOffset + w1;
+const TubularSplineMesh: React.FC<TubularSplineMeshProps> = ({
+  sectionRef,
+  pointerNdcRef,
+}) => {
+  const groupRef = useRef<THREE.Group>(null);
+  const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const { viewport } = useThree();
+  const [geometry, setGeometry] = useState<THREE.TubeGeometry | null>(null);
 
-        dString = `M -120 ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p1x} ${p1y} ` +
-                  `C ${cp3x} ${cp3y}, ${cp4x} ${cp4y}, ${p2x} ${p2y} ` +
-                  `C ${cp5x} ${cp5y}, ${cp6x} ${cp6y}, ${p3x} ${p3y} ` +
-                  `C ${cp7x} ${cp7y}, ${cp8x} ${cp8y}, ${p4x} ${p4y} ` +
-                  `C ${cp9x} ${cp9y}, ${cp10x} ${cp10y}, ${endX} ${endY}`;
-      } else if (pathType === 'hero') {
-        const startY = height * (innerIsMobile ? 0.25 : 0.1) + scrollYOffset + w1;
-        const endY = height * (innerIsMobile ? 0.65 : 0.6) + scrollYOffset + w2;
-        const cp1x = width * 0.35 + dx + Math.cos(nextTime) * 15 * mScale;
-        const cp1y = height * (innerIsMobile ? 0.15 : -0.15) + scrollYOffset + dy + w3;
-        const cp2x = width * 0.65 + dx;
-        const cp2y = height * (innerIsMobile ? 0.75 : 0.7) + scrollYOffset + dy;
-        dString = `M -120 ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${width + 120} ${endY}`;
-      } else if (pathType === 'about') {
-        const startY = height * (innerIsMobile ? 0.15 : 0.05) + scrollYOffset + w1;
-        const endY = height * (innerIsMobile ? 0.85 : 0.95) + scrollYOffset + w2;
-        const cp1x = width * 0.15 + dx;
-        const cp1y = height * 0.45 + scrollYOffset + dy + w3;
-        const cp2x = width * 0.85 + dx + Math.sin(nextTime) * 20 * mScale;
-        const cp2y = height * 0.55 + scrollYOffset + dy - w3;
-        dString = `M -120 ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${width + 120} ${endY}`;
-      } else if (pathType === 'projects') {
-        const startY = height * 0.28 + scrollYOffset + w1;
-        const endY = height * 0.72 + scrollYOffset + w2;
-        const p2x = width * 0.42 + dx;
-        const p2y = height * 0.48 + scrollYOffset + dy + w3;
-        const cp1x = width * 0.22 + dx;
-        const cp1y = height * (innerIsMobile ? 0.15 : -0.05) + scrollYOffset + dy;
-        const cp2x = width * 0.35 + dx;
-        const cp2y = height * 0.68 + scrollYOffset + dy;
-        const cp3x = width * 0.62 + dx;
-        const cp3y = height * 0.55 + scrollYOffset + dy - w3;
-        const cp4x = width * 0.85 + dx + Math.cos(nextTime) * 15 * mScale;
-        const cp4y = height * (innerIsMobile ? 0.85 : 0.95) + scrollYOffset + dy;
-        dString = `M -120 ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2x} ${p2y} C ${cp3x} ${cp3y}, ${cp4x} ${cp4y}, ${width + 120} ${endY}`;
-      } else {
-        // Tech stack fallback
-        const startY = height * (innerIsMobile ? 0.45 : 0.35) + scrollYOffset + w1;
-        const endY = height * (innerIsMobile ? 0.55 : 0.65) + scrollYOffset + w2;
-        const cp1x = width * 0.3 + dx;
-        const cp1y = height * (innerIsMobile ? 0.25 : 0.05) + scrollYOffset + dy + w3;
-        const cp2x = width * 0.7 + dx + Math.sin(nextTime) * 15 * mScale;
-        const cp2y = height * (innerIsMobile ? 0.75 : 0.95) + scrollYOffset + dy - w3;
-        dString = `M -120 ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${width + 120} ${endY}`;
-      }
+  const smoothedProgress = useRef(0);
+  const smoothedScrollY = useRef(0);
+  const pointerWorld = useRef(new THREE.Vector2(0, 0));
+  const pointerStrength = useRef(0);
 
-      pathD.set(dString);
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uProgress: { value: 0 },
+      uOpacity: { value: 0 },
+      uPointerWorld: { value: new THREE.Vector2(0, 0) },
+      uPointerStrength: { value: 0 },
+    }),
+    []
+  );
 
-      animId = requestAnimationFrame(tick);
-    };
-    tick();
-
+  // StrictMode-safe geometry lifecycle
+  useEffect(() => {
+    const geo = buildSplineTubeGeometry();
+    setGeometry(geo);
     return () => {
-      window.removeEventListener('resize', updateDimensions);
-      cancelAnimationFrame(animId);
-      if (parent) {
-        parent.removeEventListener('mousemove', handleMouseMove);
-        parent.removeEventListener('mouseleave', handleMouseLeave);
-      }
+      geo.dispose();
     };
-  }, [dimensions.width, dimensions.height]);
+  }, []);
 
-  // Compute responsive stroke widths based on current width
-  const isMobile = dimensions.width < 768;
-  const isTablet = dimensions.width >= 768 && dimensions.width < 1024;
+  const responsiveScale = useMemo(() => {
+    const scaleByWidth = viewport.width / 13.5;
+    const scaleByHeight = viewport.height / 11.5;
+    return THREE.MathUtils.clamp(Math.min(scaleByWidth, scaleByHeight), 0.48, 1.15);
+  }, [viewport.width, viewport.height]);
 
-  const strokeWidthSolid = isMobile ? 18 : isTablet ? 28 : 38;
-  const strokeWidthTrail = isMobile ? 5 : isTablet ? 7 : 9;
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
 
-  // Derive opacity based on path drawing progress to avoid showing stubs
-  const ribbonOpacity = useTransform(ribbonPathLength, [0, 0.04], [0, 1]);
+    // Measure live section scroll progress directly from layout bounds (syncs cleanly with Lenis)
+    let sProgress = smoothedScrollY.current;
+    const el = sectionRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 900;
+      sProgress = THREE.MathUtils.clamp((vh - rect.top) / (vh + rect.height), 0, 1);
+    }
+
+    // Reveal smoothly from section entry (0.06) through deep scroll (0.58)
+    const rawDraw = THREE.MathUtils.clamp((sProgress - 0.05) / 0.50, 0, 1);
+    const easedDraw = rawDraw * rawDraw * (3 - 2 * rawDraw);
+
+    const dampFactor = 1 - Math.exp(-dt * 6.0);
+    smoothedProgress.current = THREE.MathUtils.lerp(smoothedProgress.current, easedDraw, dampFactor);
+    smoothedScrollY.current = THREE.MathUtils.lerp(smoothedScrollY.current, sProgress, dampFactor);
+
+    // Map cursor NDC (-1..1) into scaled spline space
+    const targetWorldX = (pointerNdcRef.current.x * viewport.width * 0.5) / responsiveScale;
+    const targetWorldY = (pointerNdcRef.current.y * viewport.height * 0.5) / responsiveScale;
+    const pointerLerp = 1 - Math.exp(-dt * 6.5);
+
+    pointerWorld.current.x = THREE.MathUtils.lerp(pointerWorld.current.x, targetWorldX, pointerLerp);
+    pointerWorld.current.y = THREE.MathUtils.lerp(pointerWorld.current.y, targetWorldY, pointerLerp);
+    pointerStrength.current = THREE.MathUtils.lerp(
+      pointerStrength.current,
+      pointerNdcRef.current.active ? 1.0 : 0.0,
+      1 - Math.exp(-dt * 4.5)
+    );
+
+    const u = materialRef.current ? materialRef.current.uniforms : uniforms;
+    u.uTime.value = state.clock.getElapsedTime();
+    u.uProgress.value = smoothedProgress.current;
+    u.uOpacity.value = THREE.MathUtils.smoothstep(smoothedProgress.current, 0.01, 0.07);
+    u.uPointerWorld.value.copy(pointerWorld.current);
+    u.uPointerStrength.value = pointerStrength.current;
+
+    if (el) {
+      el.dataset.progress = smoothedProgress.current.toFixed(3);
+    }
+
+    if (groupRef.current) {
+      const scrollTilt = (smoothedScrollY.current - 0.5) * 0.22;
+      const targetRotX = scrollTilt + pointerNdcRef.current.y * 0.08 * pointerStrength.current;
+      const targetRotY =
+        -pointerNdcRef.current.x * 0.1 * pointerStrength.current + (smoothedScrollY.current - 0.5) * 0.14;
+      const targetPosY = (0.5 - smoothedScrollY.current) * 0.9;
+
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(groupRef.current.rotation.x, targetRotX, pointerLerp);
+      groupRef.current.rotation.y = THREE.MathUtils.lerp(groupRef.current.rotation.y, targetRotY, pointerLerp);
+      groupRef.current.position.y = THREE.MathUtils.lerp(groupRef.current.position.y, targetPosY, dampFactor);
+    }
+  });
+
+  if (!geometry) return null;
+
+  return (
+    <group ref={groupRef} scale={responsiveScale}>
+      <mesh geometry={geometry} frustumCulled={false}>
+        <shaderMaterial
+          ref={materialRef}
+          vertexShader={RIBBON_VERTEX_SHADER}
+          fragmentShader={RIBBON_FRAGMENT_SHADER}
+          uniforms={uniforms}
+          transparent
+          depthWrite
+          depthTest
+        />
+      </mesh>
+    </group>
+  );
+};
+
+export const BackgroundRibbon: React.FC<BackgroundRibbonProps> = ({
+  className = 'absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0',
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { isNear, isVisible } = useViewportPresence(containerRef, '600px 0px');
+  const pointerNdcRef = useRef({ x: 0, y: 0, active: false });
+
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const inside =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+
+      if (!inside) {
+        pointerNdcRef.current.active = false;
+        return;
+      }
+
+      const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+      pointerNdcRef.current = { x: ndcX, y: ndcY, active: true };
+    };
+
+    const handlePointerLeave = () => {
+      pointerNdcRef.current.active = false;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseleave', handlePointerLeave);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseleave', handlePointerLeave);
+    };
+  }, []);
 
   return (
     <div
       ref={containerRef}
       className={className}
+      data-near={String(isNear)}
+      data-visible={String(isVisible)}
+      aria-hidden="true"
     >
-      <svg
-        className="absolute inset-0 w-full h-full"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          {/* Volumetric drop shadow and glow for depth & cinematic bloom */}
-          <filter id="ribbon-effects" x="-30%" y="-30%" width="160%" height="160%">
-            {/* Soft Ambient Glow */}
-            <feGaussianBlur in="SourceGraphic" stdDeviation={isMobile ? 10 : 18} result="glow" />
-            <feColorMatrix type="matrix" values="
-              0 0 0 0 0.10
-              0 0 0 0 0.18
-              0 0 0 0 0.98
-              0 0 0 0 0.45 0" in="glow" result="coloredGlow"/>
-            
-            {/* Shadow under the ribbon to separate from background */}
-            <feDropShadow dx="0" dy="18" stdDeviation="22" floodColor="#000000" floodOpacity="0.45" result="shadow" />
-            
-            {/* Merge the components: shadow first, then colored glow, then source graphic */}
-            <feMerge>
-              <feMergeNode in="shadow" />
-              <feMergeNode in="coloredGlow" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
+      {/* Subtle cobalt ambient wash behind the 3D tubular spline */}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-45"
+        style={{
+          background:
+            'radial-gradient(ellipse 65% 45% at 32% 48%, rgba(26, 47, 251, 0.16), transparent 70%)',
+        }}
+      />
 
-        {/* 1. Primary Solid Ribbon + Unified Glow & Shadow Effects */}
-        <motion.path
-          d={pathD}
-          fill="none"
-          stroke="var(--color-deep-space-blue, #1a2ffb)"
-          strokeWidth={strokeWidthSolid}
-          strokeLinecap="round"
-          style={{
-            pathLength: ribbonPathLength,
-            opacity: ribbonOpacity,
-            filter: 'url(#ribbon-effects)',
-          }}
-        />
-
-        {/* 2. Faint motion trail (Dashed flowing energy highlight) */}
-        <motion.path
-          d={pathD}
-          fill="none"
-          stroke="#60a5fa"
-          strokeWidth={strokeWidthTrail}
-          strokeLinecap="round"
-          strokeDasharray="140, 560"
-          style={{
-            pathLength: ribbonPathLength,
-            opacity: ribbonOpacity,
-            strokeDashoffset: flowOffset,
-            mixBlendMode: 'screen',
-          }}
-        />
-      </svg>
+      {isNear && (
+        <Canvas
+          camera={{ position: [0, 0, 13], fov: 42, near: 0.1, far: 100 }}
+          dpr={[1, 1.75]}
+          frameloop={isVisible ? 'always' : 'demand'}
+          gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+          style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
+        >
+          <TubularSplineMesh
+            sectionRef={containerRef}
+            pointerNdcRef={pointerNdcRef}
+          />
+        </Canvas>
+      )}
     </div>
   );
 };

@@ -62,8 +62,7 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>(
       onNext,
       mainClassName,
       splitLevelClassName,
-      elementLevelClassName,
-      ...rest
+      elementLevelClassName
     },
     ref
   ) => {
@@ -179,18 +178,14 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>(
     }, [next, rotationInterval, auto]);
 
     return (
-      <motion.span
+      <span
         className={cn('inline-flex flex-wrap whitespace-pre-wrap relative', mainClassName)}
-        {...rest}
-        layout
-        transition={transition}
       >
         <span className="sr-only">{texts[currentTextIndex]}</span>
         <AnimatePresence mode={animatePresenceMode} initial={animatePresenceInitial}>
           <motion.span
             key={currentTextIndex}
             className={cn(splitBy === 'lines' ? 'flex flex-col w-full' : 'inline-flex flex-wrap whitespace-pre-wrap relative')}
-            layout
             aria-hidden="true"
           >
             {elements.map((wordObj, wordIndex, array) => {
@@ -223,7 +218,7 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>(
             })}
           </motion.span>
         </AnimatePresence>
-      </motion.span>
+      </span>
     );
   }
 );

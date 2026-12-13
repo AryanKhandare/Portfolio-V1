@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import "./styles/TechStackNew.css";
 
 interface TechItem {
@@ -73,18 +73,62 @@ const techStack: TechItem[][] = [
 ];
 
 export const Skills: React.FC = () => {
+  const sectionRef = useRef<HTMLElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoActivated, setVideoActivated] = useState(false);
+
+  // Activate video source slightly early, but play ONLY while #skills is visible in viewport
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === 'undefined') {
+      setVideoActivated(true);
+      return;
+    }
+
+    const preloadObs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVideoActivated(true);
+          preloadObs.disconnect();
+        }
+      },
+      { rootMargin: '300px 0px', threshold: 0 }
+    );
+
+    const playObs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVideoActivated(true);
+          void videoRef.current?.play().catch(() => {});
+        } else {
+          videoRef.current?.pause();
+        }
+      },
+      { rootMargin: '0px', threshold: 0.01 }
+    );
+
+    preloadObs.observe(section);
+    playObs.observe(section);
+    return () => {
+      preloadObs.disconnect();
+      playObs.disconnect();
+    };
+  }, []);
+
   return (
-    <section id="skills" className="techstack-new">
+    <section ref={sectionRef} id="skills" className="techstack-new">
       {/* Video Background */}
       <div className="techstack-video-container">
         <video
-          autoPlay
+          ref={videoRef}
+          autoPlay={videoActivated}
           loop
           muted
           playsInline
+          preload={videoActivated ? 'auto' : 'none'}
           className="techstack-video animate-fade-in"
         >
-          <source src="/video/video.webm" type="video/webm" />
+          {videoActivated && <source src="/video/video.webm" type="video/webm" />}
         </video>
         {/* Dark Overlay */}
         <div className="techstack-overlay"></div>
@@ -107,7 +151,7 @@ export const Skills: React.FC = () => {
                   title={tech.name}
                   data-cursor="disable"
                 >
-                  <img src={tech.icon} alt={tech.name} />
+                  <img src={tech.icon} alt={tech.name} width={36} height={36} loading="lazy" decoding="async" />
                   <span>{tech.name}</span>
                 </a>
               ))}

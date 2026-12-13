@@ -30,11 +30,13 @@ interface AboutCardProps {
   title: string;
   description: string;
   colorTheme: 'purple' | 'cyan' | 'pink';
+  isActive?: boolean;
 }
 
-export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, colorTheme }) => {
+export const AboutCard: React.FC<AboutCardProps> = React.memo(({ icon, title, description, colorTheme, isActive = true }) => {
   const [cardRef, size] = useElementSize();
   const [isHovered, setIsHovered] = useState(false);
+  const rectRef = useRef<DOMRect | null>(null);
 
   // Motion values for 3D tilt
   const rotateX = useMotionValue(0);
@@ -51,7 +53,7 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (size.width === 0 || size.height === 0 || !cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
+    const rect = rectRef.current ?? (rectRef.current = cardRef.current.getBoundingClientRect());
     const width = rect.width;
     const height = rect.height;
     const clientX = e.clientX - rect.left;
@@ -71,12 +73,16 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
 
   const handleMouseLeave = () => {
     setIsHovered(false);
+    rectRef.current = null;
     rotateX.set(0);
     rotateY.set(0);
   };
 
   const handleMouseEnter = () => {
     setIsHovered(true);
+    if (cardRef.current) {
+      rectRef.current = cardRef.current.getBoundingClientRect();
+    }
   };
 
   // Resolve color variables based on theme
@@ -176,7 +182,7 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
         {/* 2. Inner Beveled Content Container */}
         <div
           style={{ ...clipPathStyle, transform: 'translateZ(18px)' }}
-          className="relative bg-[#070708]/90 backdrop-blur-md rounded-[15px] p-6 flex flex-col gap-4 overflow-hidden z-10 w-full text-left"
+          className="relative bg-[#070708]/95 rounded-[15px] p-6 flex flex-col gap-4 overflow-hidden z-10 w-full text-left"
         >
           {/* Dynamic Background Spotlight */}
           <motion.div
@@ -185,15 +191,17 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
           />
 
           {/* Glowing Vertical Cybernetic Scanline */}
-          <motion.div
-            initial={{ top: "0%" }}
-            animate={isHovered ? { top: ["0%", "100%", "0%"] } : { top: "0%" }}
-            transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-            className="absolute left-0 w-full h-[1px] pointer-events-none z-10 opacity-0 group-hover:opacity-35 transition-opacity duration-300"
-            style={{
-              background: `linear-gradient(to right, transparent, ${colors.laser}, transparent)`
-            }}
-          />
+          {isHovered && (
+            <motion.div
+              initial={{ top: "0%" }}
+              animate={{ top: ["0%", "100%", "0%"] }}
+              transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+              className="absolute left-0 w-full h-[1px] pointer-events-none z-10 opacity-35"
+              style={{
+                background: `linear-gradient(to right, transparent, ${colors.laser}, transparent)`
+              }}
+            />
+          )}
 
           {/* Dynamic Vector HUD Borders & Corner Brackets */}
           {W > 0 && H > 0 && (
@@ -290,8 +298,8 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
             <div className="relative w-[72px] h-[72px] flex items-center justify-center shrink-0">
               <div className="absolute inset-0">
                 <svg className="w-full h-full overflow-visible" viewBox="0 0 100 100">
-                  {/* Outer Segmented rotating ring */}
-                  <motion.circle
+                  {/* Outer Segmented rotating ring (GPU CSS animation instead of JS ticker) */}
+                  <circle
                     cx="50"
                     cy="50"
                     r="44"
@@ -299,12 +307,15 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
                     strokeWidth="2.5"
                     strokeDasharray="45 20 10 25"
                     fill="none"
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 12, repeat: Infinity, ease: "linear" }}
-                    style={{ transformOrigin: '50px 50px' }}
+                    className="animate-hud-spin-cw"
+                    style={{
+                      transformOrigin: '50px 50px',
+                      animationDuration: '12s',
+                      animationPlayState: isActive ? 'running' : 'paused',
+                    }}
                   />
                   {/* Middle counter-rotating dashed ring */}
-                  <motion.circle
+                  <circle
                     cx="50"
                     cy="50"
                     r="35"
@@ -312,9 +323,12 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
                     strokeWidth="1.2"
                     strokeDasharray="4 6"
                     fill="none"
-                    animate={{ rotate: -360 }}
-                    transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-                    style={{ transformOrigin: '50px 50px' }}
+                    className="animate-hud-spin-ccw"
+                    style={{
+                      transformOrigin: '50px 50px',
+                      animationDuration: '8s',
+                      animationPlayState: isActive ? 'running' : 'paused',
+                    }}
                   />
                   {/* Inner solid glowing ring */}
                   <circle
@@ -335,10 +349,12 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
                 }}
                 className={`w-10 h-10 rounded-full flex items-center justify-center relative transition-all duration-300 text-white`}
               >
-                {/* Soft pulse glow backdrop */}
-                <div 
-                  className="absolute inset-0 rounded-full animate-pulse blur-[8px] opacity-25 pointer-events-none" 
-                  style={{ backgroundColor: colors.bracketColor }}
+                {/* Soft radial glow backdrop without blur() filter passes */}
+                <div
+                  className="absolute -inset-2 rounded-full opacity-30 pointer-events-none"
+                  style={{
+                    background: `radial-gradient(circle, ${colors.bracketColor} 0%, transparent 70%)`,
+                  }}
                 />
                 <span className="relative z-10">{icon}</span>
               </motion.div>
@@ -374,4 +390,4 @@ export const AboutCard: React.FC<AboutCardProps> = ({ icon, title, description, 
       </div>
     </motion.div>
   );
-};
+});

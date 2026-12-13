@@ -1,11 +1,13 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'framer-motion';
 import FlowingMenu from '../components/FlowingMenu';
-import MagneticButton from '../components/MagneticButton';
-import { projectsList, type Project } from '../data/projectsData';
+import { type Project } from '../data/projectsData';
+import { usePortfolio } from '../context/PortfolioContext';
 
 interface ProjectsProps {
   onSelectProject: (project: Project) => void;
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
 }
 
 const slideVariants = {
@@ -23,13 +25,25 @@ const slideVariants = {
   }),
 };
 
-export const Projects: React.FC<ProjectsProps> = ({ onSelectProject }) => {
-  const [expanded, setExpanded] = useState(false);
+export const Projects: React.FC<ProjectsProps> = ({
+  onSelectProject,
+  expanded: controlledExpanded,
+  onExpandedChange,
+}) => {
+  const { projects } = usePortfolio();
+  const [internalExpanded, setInternalExpanded] = useState(false);
+  const expanded = controlledExpanded ?? internalExpanded;
+  const setExpanded = (updater: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof updater === 'function' ? updater(expanded) : updater;
+    if (onExpandedChange) onExpandedChange(next);
+    if (controlledExpanded === undefined) setInternalExpanded(next);
+  };
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [direction, setDirection] = useState<'up' | 'down'>('down');
 
-  // Slice project list based on expanded state
-  const visibleProjects = expanded ? projectsList : projectsList.slice(0, 5);
+  // Show first 5 projects in main list; additional projects go inside "More Projects"
+  const featuredProjects = projects.slice(0, 5);
+  const extraProjects = projects.slice(5);
 
   // Mouse movement tracking for cursor-following preview card
   const mouseX = useMotionValue(0);
@@ -78,21 +92,44 @@ export const Projects: React.FC<ProjectsProps> = ({ onSelectProject }) => {
     rotateVal.set(0);
   };
 
-  // Map projects to FlowingMenu compatible format
-  const flowingItems = visibleProjects.map((project, idx) => ({
+  const mapProjectToMenuItem = (project: Project, globalIdx: number) => ({
     id: project.id,
     text: project.title,
     image: project.image,
     category: project.category,
     onClick: () => onSelectProject(project),
-    onMouseEnter: (e: React.MouseEvent<HTMLAnchorElement>) => handleMouseEnterRow(idx, e),
-    onMouseLeave: () => handleMouseLeaveList()
-  }));
+    onMouseEnter: (e: React.MouseEvent<HTMLAnchorElement>) => handleMouseEnterRow(globalIdx, e),
+    onMouseLeave: () => handleMouseLeaveList(),
+  });
+
+  const featuredItems = featuredProjects.map((project, idx) => mapProjectToMenuItem(project, idx));
+  const extraItems = extraProjects.map((project, idx) => mapProjectToMenuItem(project, 5 + idx));
+
+  const moreProjectsToggleItem = extraProjects.length > 0
+    ? [
+        {
+          id: 'more-projects-toggle',
+          text: expanded ? 'Show Less Projects' : 'More Projects',
+          image: extraProjects[0]?.image,
+          category: expanded
+            ? `Collapse (${extraProjects.length} Extra)`
+            : `+${extraProjects.length} More ${extraProjects.length === 1 ? 'Work' : 'Works'}`,
+          displayIndex: expanded ? '—' : '+',
+          onClick: () => {
+            handleMouseLeaveList();
+            setExpanded((prev) => !prev);
+          },
+          onMouseEnter: () => handleMouseLeaveList(),
+          onMouseLeave: () => handleMouseLeaveList(),
+        },
+      ]
+    : [];
 
   return (
     <section
       id="projects"
-      className="relative w-full bg-[#030303] text-white px-6 pt-16 pb-20 lg:pt-20 lg:pb-24 overflow-hidden border-t border-white/5"
+      data-projects-mounted="true"
+      className="relative w-full bg-[#030303] text-white px-6 pt-16 pb-20 lg:pt-20 lg:pb-24 overflow-hidden border-t border-white/5 font-satoshi"
       onMouseMove={handleMouseMove}
     >
       {/* Background ambient lighting */}
@@ -106,7 +143,7 @@ export const Projects: React.FC<ProjectsProps> = ({ onSelectProject }) => {
             03 / Selected Works
           </span>
           <h2 className="section-heading">Projects</h2>
-          <p className="text-gray-400 text-sm font-medium leading-relaxed font-sans max-w-lg">
+          <p className="text-gray-400 text-sm font-medium leading-relaxed font-satoshi max-w-lg">
             Hover to preview work in realtime. Click to inspect complete problem matrices, stack analysis, and live environments.
           </p>
         </div>
@@ -114,7 +151,8 @@ export const Projects: React.FC<ProjectsProps> = ({ onSelectProject }) => {
         {/* Project horizontal flowing menu rows container */}
         <div className="relative flex flex-col border-t border-white/10 mt-10">
           <FlowingMenu
-            items={flowingItems}
+            items={featuredItems}
+            startIndex={0}
             speed={15}
             textColor="#ffffff"
             bgColor="transparent"
@@ -122,28 +160,52 @@ export const Projects: React.FC<ProjectsProps> = ({ onSelectProject }) => {
             marqueeTextColor="#ffffff"
             borderColor="rgba(255, 255, 255, 0.1)"
           />
-        </div>
 
-        {/* Premium Magnetic "More Works" Button - only show if there are projects beyond the initial 5 */}
-        {projectsList.length > 5 && (
-          <div className="flex justify-center mt-16">
-            <MagneticButton
-              onClick={() => setExpanded(!expanded)}
-              className="px-8 py-4 rounded-full border border-white/10 bg-white/5 text-white text-xs font-bold uppercase tracking-widest transition-all duration-300 hover:border-purple-accent/40 font-mono shadow-[0_0_20px_rgba(0,0,0,0.5)] cursor-pointer"
-              glowColor="rgba(168, 85, 247, 0.2)"
-            >
-              <span className="relative z-10 flex items-center gap-2">
-                {expanded ? 'Show Less Works' : 'More Works'}
-              </span>
-            </MagneticButton>
-          </div>
-        )}
+          {/* Smoothly Expandable Extra Projects (6th project onwards) */}
+          <AnimatePresence initial={false}>
+            {expanded && extraItems.length > 0 && (
+              <motion.div
+                key="extra-projects-drawer"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <FlowingMenu
+                  items={extraItems}
+                  startIndex={5}
+                  speed={15}
+                  textColor="#ffffff"
+                  bgColor="transparent"
+                  marqueeBgColor="var(--color-deep-space-blue, #1a2ffb)"
+                  marqueeTextColor="#ffffff"
+                  borderColor="rgba(255, 255, 255, 0.1)"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* More Projects / Show Less Option positioned right after the 5th project */}
+          {moreProjectsToggleItem.length > 0 && (
+            <FlowingMenu
+              items={moreProjectsToggleItem}
+              startIndex={5}
+              speed={15}
+              textColor="#ffffff"
+              bgColor="transparent"
+              marqueeBgColor="var(--color-deep-space-blue, #1a2ffb)"
+              marqueeTextColor="#ffffff"
+              borderColor="rgba(255, 255, 255, 0.1)"
+            />
+          )}
+        </div>
       </div>
 
       {/* Floating Screenshot Portal - Desktop Only */}
       <div className="hidden md:block">
         <AnimatePresence>
-          {hoveredIdx !== null && visibleProjects[hoveredIdx] && (
+          {hoveredIdx !== null && projects[hoveredIdx] && (
             <motion.div
               style={{
                 position: 'fixed',
@@ -167,8 +229,8 @@ export const Projects: React.FC<ProjectsProps> = ({ onSelectProject }) => {
                   <motion.img
                     key={hoveredIdx}
                     custom={direction}
-                    src={visibleProjects[hoveredIdx].image}
-                    alt={visibleProjects[hoveredIdx].title}
+                    src={projects[hoveredIdx].image}
+                    alt={projects[hoveredIdx].title}
                     className="absolute inset-0 w-full h-full object-cover select-none"
                     variants={slideVariants}
                     initial="initial"

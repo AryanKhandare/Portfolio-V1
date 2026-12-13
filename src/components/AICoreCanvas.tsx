@@ -1,6 +1,7 @@
 import React, { useRef, useMemo } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useViewportPresence } from '../lib/useNearViewport';
 
 // 3D Neural Sphere / Particle Cloud Component
 const NeuralSphere: React.FC = () => {
@@ -160,8 +161,14 @@ const HUDGyros: React.FC = () => {
 
 // Main Canvas Assembly
 const AICoreCanvas: React.FC = () => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { isNear, isVisible } = useViewportPresence(containerRef, '450px 0px');
+
   return (
-    <div className="relative w-full h-full min-h-[380px] bg-black/20 rounded-3xl border border-white/5 overflow-hidden flex items-center justify-center">
+    <div
+      ref={containerRef}
+      className="relative w-full h-full min-h-[380px] bg-black/20 rounded-3xl border border-white/5 overflow-hidden flex items-center justify-center"
+    >
       {/* HUD Scanner Scanlines overlay */}
       <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-purple-accent/5 to-transparent bg-[length:100%_4px] bg-repeat z-10 opacity-30" />
       
@@ -178,16 +185,19 @@ const AICoreCanvas: React.FC = () => {
       </svg>
 
       {/* React Three Fiber Canvas */}
-      <Canvas
-        camera={{ position: [0, 0, 7], fof: 60 } as any}
-        gl={{ antialias: true, alpha: true }}
-        className="w-full h-full"
-      >
-        <ambientLight intensity={1.5} />
-        <directionalLight position={[1, 3, 2]} intensity={2} />
-        <NeuralSphere />
-        <HUDGyros />
-      </Canvas>
+      {isNear && (
+        <Canvas
+          camera={{ position: [0, 0, 7], fov: 60 }}
+          frameloop={isVisible ? 'always' : 'demand'}
+          gl={{ antialias: true, alpha: true }}
+          className="w-full h-full"
+        >
+          <ambientLight intensity={1.5} />
+          <directionalLight position={[1, 3, 2]} intensity={2} />
+          <NeuralSphere />
+          <HUDGyros />
+        </Canvas>
+      )}
     </div>
   );
 };

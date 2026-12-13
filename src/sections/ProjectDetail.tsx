@@ -3,20 +3,21 @@ import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { ArrowLeft, ExternalLink, Shield, Cpu, RefreshCw, Layers } from 'lucide-react';
 import { SiGithub } from 'react-icons/si';
 import type { Project } from '../data/projectsData';
+import HeroSoundButton from '../components/HeroSoundButton';
 
 // Import clean laptop mockup
-import laptopMockupImg from '../assets/cpp/laptop_mockup_clean.png';
+import laptopMockupImg from '../assets/cpp/laptop_mockup_clean.webp';
 
 // Import phone screens for the MindVerse mobile showreel
-import phone1 from '../assets/mindverse/mindverse_phone_1.png';
-import phone2 from '../assets/mindverse/mindverse_phone_2.png';
-import phone3 from '../assets/mindverse/mindverse_phone_3.png';
-import phone4 from '../assets/mindverse/mindverse_phone_4.png';
-import phone5 from '../assets/mindverse/mindverse_phone_5.png';
-import phone6 from '../assets/mindverse/mindverse_phone_6.png';
-import phone7 from '../assets/mindverse/mindverse_phone_7.png';
-import phone8 from '../assets/mindverse/mindverse_phone_8.png';
-import phone9 from '../assets/mindverse/mindverse_phone_9.png';
+import phone1 from '../assets/mindverse/mindverse_phone_1.webp';
+import phone2 from '../assets/mindverse/mindverse_phone_2.webp';
+import phone3 from '../assets/mindverse/mindverse_phone_3.webp';
+import phone4 from '../assets/mindverse/mindverse_phone_4.webp';
+import phone5 from '../assets/mindverse/mindverse_phone_5.webp';
+import phone6 from '../assets/mindverse/mindverse_phone_6.webp';
+import phone7 from '../assets/mindverse/mindverse_phone_7.webp';
+import phone8 from '../assets/mindverse/mindverse_phone_8.webp';
+import phone9 from '../assets/mindverse/mindverse_phone_9.webp';
 
 interface ProjectDetailProps {
   project: Project;
@@ -67,7 +68,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
   return (
     <div
       ref={containerRef}
-      className="w-full bg-[#050505] text-white min-h-screen relative overflow-hidden"
+      className="w-full bg-[#050505] text-white min-h-screen relative overflow-hidden font-satoshi"
     >
       {/* Background Ambient Glow Blobs */}
       <div className="absolute top-[10%] left-[-10%] w-[600px] h-[600px] bg-purple-accent/10 rounded-full blur-[150px] pointer-events-none" />
@@ -85,8 +86,11 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
             Back to Projects
           </span>
         </button>
-        <div className="text-[10px] font-mono tracking-widest text-white/40 uppercase hidden sm:block">
-          Case Study // {project.category}
+        <div className="flex items-center gap-4">
+          <div className="text-[10px] font-mono tracking-widest text-white/40 uppercase hidden sm:block">
+            Case Study // {project.category}
+          </div>
+          <HeroSoundButton />
         </div>
       </div>
 
@@ -101,7 +105,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
             <span className="px-3 py-1 rounded-full bg-purple-accent/10 border border-purple-accent/20 text-purple-accent text-xs font-mono tracking-wider uppercase inline-block mb-4">
               {project.category}
             </span>
-            <h1 className="text-5xl sm:text-7xl md:text-9xl font-black font-heading tracking-tight text-white uppercase leading-none">
+            <h1 className="text-5xl sm:text-7xl md:text-9xl font-black font-projects tracking-tight text-white uppercase leading-none">
               {project.title}
             </h1>
           </motion.div>
@@ -220,7 +224,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
           <section className="w-full flex justify-center items-center py-8">
             <div className="w-full max-w-5xl relative select-none">
               <img
-                src={project.image}
+                src={project.mockupImage || project.image}
                 alt={project.title}
                 className="w-full h-full object-contain pointer-events-none select-none"
               />
@@ -431,7 +435,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <div className="flex flex-col gap-6 scroll-column-up">
                   {[phone1, phone2, phone3, phone1, phone2, phone3].map((img, i) => (
                     <div key={i} className="w-full rounded-2xl overflow-hidden bg-white/5 border border-white/10 p-2.5 shadow-xl hover:scale-[1.03] hover:border-purple-accent/40 transition-all duration-300">
-                      <img src={img} alt={`Screen ${i}`} className="w-full object-contain pointer-events-none select-none" />
+                      <img src={img} alt={`Screen ${i}`} loading="lazy" decoding="async" className="w-full object-contain pointer-events-none select-none" />
                     </div>
                   ))}
                 </div>
@@ -440,7 +444,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <div className="flex flex-col gap-6 scroll-column-down">
                   {[phone4, phone5, phone6, phone4, phone5, phone6].map((img, i) => (
                     <div key={i} className="w-full rounded-2xl overflow-hidden bg-white/5 border border-white/10 p-2.5 shadow-xl hover:scale-[1.03] hover:border-purple-accent/40 transition-all duration-300">
-                      <img src={img} alt={`Screen ${i}`} className="w-full object-contain pointer-events-none select-none" />
+                      <img src={img} alt={`Screen ${i}`} loading="lazy" decoding="async" className="w-full object-contain pointer-events-none select-none" />
                     </div>
                   ))}
                 </div>
@@ -449,7 +453,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <div className="flex flex-col gap-6 scroll-column-up">
                   {[phone7, phone8, phone9, phone7, phone8, phone9].map((img, i) => (
                     <div key={i} className="w-full rounded-2xl overflow-hidden bg-white/5 border border-white/10 p-2.5 shadow-xl hover:scale-[1.03] hover:border-purple-accent/40 transition-all duration-300">
-                      <img src={img} alt={`Screen ${i}`} className="w-full object-contain pointer-events-none select-none" />
+                      <img src={img} alt={`Screen ${i}`} loading="lazy" decoding="async" className="w-full object-contain pointer-events-none select-none" />
                     </div>
                   ))}
                 </div>
@@ -465,6 +469,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <img
                   src={project.gallery[0]}
                   alt="UI screen 1"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6">
@@ -475,6 +481,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <img
                   src={project.gallery[1]}
                   alt="UI screen 2"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6">
@@ -485,6 +493,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <img
                   src={project.gallery[2]}
                   alt="UI screen 3"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6">
@@ -495,6 +505,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onClose }
                 <img
                   src={project.gallery[3]}
                   alt="UI screen 4"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6">

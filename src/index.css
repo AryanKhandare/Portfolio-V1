@@ -28,6 +28,9 @@
   --font-sans: 'Neue Montreal', sans-serif;
   --font-heading: 'Neue Montreal', sans-serif;
   --font-dennis: 'Neue Montreal', sans-serif;
+  --font-projects: 'Neue Montreal', sans-serif;
+  --font-satoshi: 'Satoshi', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
 
   --color-bg-dark: #050505;
   --color-card-dark: #111111;
@@ -79,14 +82,16 @@ html, body {
   background: rgba(17, 17, 17, 0.8);
 }
 
-/* Ambient glow blobs */
+/* Ambient glow blobs — feathered via radial mask to avoid heavy blur(120px) software passes */
 .glow-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(120px);
-  opacity: 0.15;
+  opacity: 0.18;
   pointer-events: none;
   z-index: 0;
+  -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.4) 38%, transparent 72%);
+  mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.4) 38%, transparent 72%);
+  transform: translateZ(0);
 }
 
 /* Text glow */
@@ -112,21 +117,72 @@ html, body {
   scrollbar-width: none; /* Firefox */
 }
 
-/* Animated Grid Background */
-@keyframes gridPan {
+/* Animated Grid Background — GPU transform pan on ::before avoids per-frame full-section repaint */
+@keyframes gridPanTransform {
   from {
-    background-position: 0 0;
+    transform: translate3d(0, 0, 0);
   }
   to {
-    background-position: 50px 50px;
+    transform: translate3d(50px, 50px, 0);
   }
 }
 
 .bg-grid-pattern {
+  overflow: hidden;
+  animation-play-state: running;
+}
+
+.bg-grid-pattern::before {
+  content: '';
+  position: absolute;
+  inset: -50px 0 0 -50px;
   background-size: 50px 50px;
   background-image: linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
                     linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-  animation: gridPan 25s linear infinite;
+  animation: gridPanTransform 25s linear infinite;
+  animation-play-state: inherit;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@keyframes binaryTwinkle {
+  0%, 100% {
+    opacity: 0.08;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.animate-binary-twinkle {
+  animation: binaryTwinkle 4s ease-in-out infinite;
+}
+
+@keyframes neuralDashFlow {
+  from {
+    stroke-dashoffset: -24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-neural-dash {
+  animation: neuralDashFlow 4.2s linear infinite;
+}
+
+@keyframes portraitFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+.animate-portrait-float {
+  animation: portraitFloat 6s ease-in-out infinite;
+  will-change: transform;
 }
 
 /* Global Premium Section Headings (Solid Centered white-to-purple Gradients) */

@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePortfolioNavigation } from '../context/NavigationContext';
 
 interface FooterLinkProps {
   onClick: () => void;
@@ -23,18 +24,10 @@ const FooterLink: React.FC<FooterLinkProps> = ({ onClick, children }) => {
 
 export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
+  const { navigateToSection } = usePortfolioNavigation();
 
   const scrollTo = (id: string) => {
-    const lenis = (window as any).lenis;
-    if (lenis) {
-      const element = document.getElementById(id);
-      if (element) lenis.scrollTo(element);
-    } else {
-      const el = document.getElementById(id);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
-      }
-    }
+    navigateToSection(id);
   };
 
   return (
@@ -122,7 +115,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <FooterLink onClick={() => scrollTo('projects')}>
-                  NeuroLearn
+                  Trust Engine
                 </FooterLink>
               </li>
               <li>

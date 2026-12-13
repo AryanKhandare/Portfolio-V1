@@ -2,10 +2,11 @@ import React, { useRef, useEffect, useState } from 'react';
 import { gsap } from 'gsap';
 
 interface MenuItemData {
-  id: number;
+  id: number | string;
   text: string;
-  image: string;
+  image?: string;
   category: string;
+  displayIndex?: string;
   onClick: () => void;
   onMouseEnter?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   onMouseLeave?: () => void;
@@ -13,6 +14,7 @@ interface MenuItemData {
 
 interface FlowingMenuProps {
   items?: MenuItemData[];
+  startIndex?: number;
   speed?: number;
   textColor?: string;
   bgColor?: string;
@@ -23,6 +25,7 @@ interface FlowingMenuProps {
 
 interface MenuItemProps extends MenuItemData {
   index: number;
+  startIndex: number;
   speed: number;
   textColor: string;
   marqueeBgColor: string;
@@ -33,6 +36,7 @@ interface MenuItemProps extends MenuItemData {
 
 export const FlowingMenu: React.FC<FlowingMenuProps> = ({
   items = [],
+  startIndex = 0,
   speed = 15,
   textColor = '#fff',
   bgColor = 'transparent',
@@ -48,12 +52,13 @@ export const FlowingMenu: React.FC<FlowingMenuProps> = ({
             key={item.id}
             {...item}
             index={idx}
+            startIndex={startIndex}
             speed={speed}
             textColor={textColor}
             marqueeBgColor={marqueeBgColor}
             marqueeTextColor={marqueeTextColor}
             borderColor={borderColor}
-            isFirst={idx === 0}
+            isFirst={startIndex === 0 && idx === 0}
           />
         ))}
       </nav>
@@ -63,9 +68,11 @@ export const FlowingMenu: React.FC<FlowingMenuProps> = ({
 
 const MenuItem: React.FC<MenuItemProps> = ({
   index,
+  startIndex,
   text,
   image,
   category,
+  displayIndex,
   onClick,
   onMouseEnter,
   onMouseLeave,
@@ -182,9 +189,9 @@ const MenuItem: React.FC<MenuItemProps> = ({
         {/* Left Side: Number and Title */}
         <div className="flex items-center gap-4 sm:gap-6 pointer-events-none w-full sm:w-auto">
           <span className="font-mono text-[10px] sm:text-xs text-gray-600">
-            {String(index + 1).padStart(2, '0')}
+            {displayIndex ?? String(startIndex + index + 1).padStart(2, '0')}
           </span>
-          <h3 className="text-xl sm:text-3xl md:text-5xl font-black font-heading tracking-tighter uppercase text-white/90 break-words max-w-[85%] sm:max-w-none">
+          <h3 className="text-xl sm:text-3xl md:text-5xl font-black font-projects tracking-tighter uppercase text-white/90 break-words max-w-[85%] sm:max-w-none">
             {text}
           </h3>
         </div>
@@ -206,13 +213,15 @@ const MenuItem: React.FC<MenuItemProps> = ({
         <div className="h-full w-fit flex items-center pointer-events-none" ref={marqueeInnerRef}>
           {[...Array(repetitions)].map((_, idx) => (
             <div className="marquee-part flex items-center flex-shrink-0" key={idx} style={{ color: marqueeTextColor }}>
-              <span className="whitespace-nowrap uppercase font-black tracking-tighter text-2xl sm:text-4xl md:text-5xl font-heading px-[1vw]">
+              <span className="whitespace-nowrap uppercase font-black tracking-tighter text-2xl sm:text-4xl md:text-5xl font-projects px-[1vw]">
                 {text}
               </span>
-              <div
-                className="w-[180px] h-[5vh] md:h-[6vh] my-0 mx-[2vw] rounded-[15px] bg-cover bg-center border border-white/10"
-                style={{ backgroundImage: `url(${image})` }}
-              />
+              {image && (
+                <div
+                  className="w-[180px] h-[5vh] md:h-[6vh] my-0 mx-[2vw] rounded-[15px] bg-cover bg-center border border-white/10"
+                  style={{ backgroundImage: `url(${image})` }}
+                />
+              )}
             </div>
           ))}
         </div>

@@ -1,25 +1,29 @@
-import mindverseImg from '../assets/mindverse_preview.png';
-import neurolearnImg from '../assets/neurolearn_preview.png';
-import crimedashboardImg from '../assets/crimedashboard_preview.png';
+import mindverseImg from '../assets/mindverse_preview.webp';
+import trustEnginePreview from '../assets/trust_engine/trust_engine_preview.webp';
+import trustEngineWebP from '../assets/trust_engine/trust_engine.webp';
+import trustEngineSS1 from '../assets/trust_engine/TE_SS1.webp';
+import trustEngineSS2 from '../assets/trust_engine/TE_SS2.webp';
+import trustEngineSS3 from '../assets/trust_engine/TE_SS3.webp';
+import crimedashboardImg from '../assets/crimedashboard_preview.webp';
 
 // Import new MindVerse screenshots
-import mindverseDetail1 from '../assets/mindverse/mindverse_detail_1.png';
-import mindverseDetail2 from '../assets/mindverse/mindverse_detail_2.png';
-import mindverseDetail3 from '../assets/mindverse/mindverse_detail_3.png';
+import mindverseDetail1 from '../assets/mindverse/mindverse_detail_1.webp';
+import mindverseDetail2 from '../assets/mindverse/mindverse_detail_2.webp';
+import mindverseDetail3 from '../assets/mindverse/mindverse_detail_3.webp';
 
-// Import CPP project screenshots and video
-import cppVideo from '../assets/cpp/CPP.mp4';
+// Import CPP project screenshots
+import cppWebP from '../assets/cpp/CPP.webp';
 import cppImg1 from '../assets/cpp/CPP1.jpeg';
 import cppImg2 from '../assets/cpp/CPP2.jpeg';
-import cppImg3 from '../assets/cpp/CPP3.png';
-import cppImg4 from '../assets/cpp/CPP4.png';
+import cppImg3 from '../assets/cpp/CPP3.webp';
+import cppImg4 from '../assets/cpp/CPP4.webp';
 
 // Import PDF Chatbot screenshots
-import chatbotSS1 from '../assets/pdf_chatbot/PDF Chatbot SS1.png';
-import chatbotSS2 from '../assets/pdf_chatbot/PDF Chatbot SS2.png';
-import chatbotSS3 from '../assets/pdf_chatbot/PDF Chatbot SS3.png';
-import chatbotSS4 from '../assets/pdf_chatbot/PDF Chatbot SS4.png';
-import chatbotSS5 from '../assets/pdf_chatbot/PDF Chatbot SS5.png';
+import chatbotSS1 from '../assets/pdf_chatbot/PDF Chatbot SS1.webp';
+import chatbotSS2 from '../assets/pdf_chatbot/PDF Chatbot SS2.webp';
+import chatbotSS3 from '../assets/pdf_chatbot/PDF Chatbot SS3.webp';
+import chatbotSS4 from '../assets/pdf_chatbot/PDF Chatbot SS4.webp';
+import chatbotSS5 from '../assets/pdf_chatbot/PDF Chatbot SS5.webp';
 
 export interface Project {
   id: number;
@@ -41,6 +45,7 @@ export interface Project {
   mobileImages?: string[];
   videoUrl?: string; // Video URL for project detail showcase
   isLaptopMockupImage?: boolean; // Flag to render screenshot inside laptop mockup screen
+  mockupImage?: string; // Custom mockup image (like transparent GIF/WebP) to render in mockup view
 }
 
 export const projectsList: Project[] = [
@@ -95,7 +100,8 @@ export const projectsList: Project[] = [
     challenges: 'This project has deepened my expertise in: Time-series forecasting with XGBoost, backend services in Flask, responsive design in React, and financial market data analysis.',
     githubUrl: 'https://github.com',
     demoUrl: 'https://demo.com',
-    videoUrl: cppVideo,
+    mockupImage: cppWebP,
+    isLaptopMockupImage: true,
     gallery: [
       cppImg1,
       cppImg2,
@@ -134,29 +140,32 @@ export const projectsList: Project[] = [
   },
   {
     id: 4,
-    slug: 'neurolearn',
-    title: 'NeuroLearn',
-    category: 'AI Education',
-    image: neurolearnImg,
-    subtitle: 'Cognitive Engagement Tracker',
-    problem: 'E-learning modules lack real-time feedback loop parameters, leading to high drop-out rates and poor retention monitoring.',
-    solution: 'An AI-powered virtual classroom assistant that gauges student focus and engagement levels in real time through custom browser-based webcam facial gaze modeling.',
+    slug: 'trust-engine',
+    title: 'Trust Engine',
+    category: 'AI & Cybersecurity',
+    image: trustEnginePreview,
+    subtitle: 'Multimodal Deepfake Trust Engine & Authenticity Scoring',
+    problem: 'The exponential rise of deepfakes and AI-generated media is fueling misinformation, voice cloning fraud, identity theft, and scams, with a critical lack of reliable content verification tools.',
+    solution: 'A unified trust engine that detects manipulated media across images (face swaps, texture inconsistencies), audio (voice cloning), and video (frame-by-frame analysis). It calculates a real-time authenticity score, assigns confidence levels, and explains the detection results.',
     features: [
-      'Real-time facial attention models',
-      'Attention-level charts dashboard',
-      'Optimized space-repetition notifications',
-      'Dynamic curriculum pacing algorithm'
+      'Image Deepfake Detection: Analyzes face swaps and texture manipulation (EfficientNetV2)',
+      'Audio Deepfake Detection: Detects voice cloning and synthetic voice cloning (Wav2Vec2)',
+      'Video Deepfake Detection: Extracts and analyzes frames for temporal manipulation (OpenCV + EfficientNetV2)',
+      'Real-Time Authenticity Scoring: Outputs a clear percentage-based verdict (e.g. 72% Authentic / 28% Fake)',
+      'Explainable AI Insights: Provides trust assessments and confidence classification labels (e.g. Likely Authentic)',
+      'Detection Dashboard: Visual dashboard displaying score verification analytics'
     ],
-    techStack: ['TensorFlow.js', 'Python', 'Firebase', 'APIs', 'React', 'Tailwind'],
-    architecture: 'Fully client-side TensorFlow.js model runner built in React, synchronizing learning metadata to Firebase Firestore for analytical dashboard rendering.',
-    challenges: 'Running deep learning face-mesh calculations directly inside low-power browser engines. Solved by pruning standard neural network layers and running model steps inside WebGL shaders.',
+    techStack: ['Flutter', 'Python', 'Flask', 'FastAPI', 'PyTorch', 'OpenCV', 'Librosa', 'Wav2Vec2', 'EfficientNetV2', 'MongoDB', 'Firebase'],
+    architecture: 'Multimodal deep learning backend using PyTorch (EfficientNetV2 and Wav2Vec2) serving feature metrics via a Flask/FastAPI backend. Librosa and OpenCV handle audio/video frame parsing, with verification data synchronized to MongoDB/Firebase.',
+    challenges: 'Combining predictions from asynchronous multimodal streams (image/audio/video) into a unified confidence score with low-latency execution. Solved by implementing multi-threaded model pipelines and a confidence-weighted decision logic tree.',
     githubUrl: 'https://github.com',
     demoUrl: 'https://demo.com',
+    isLaptopMockupImage: true,
+    mockupImage: trustEngineWebP,
     gallery: [
-      'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=600&auto=format&fit=crop',
-      'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?q=80&w=600&auto=format&fit=crop',
-      'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?q=80&w=600&auto=format&fit=crop',
-      'https://images.unsplash.com/photo-1501504905252-473c47e087f8?q=80&w=600&auto=format&fit=crop'
+      trustEngineSS1,
+      trustEngineSS2,
+      trustEngineSS3
     ]
   },
   {

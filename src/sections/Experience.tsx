@@ -1,10 +1,13 @@
-import React, { useRef } from 'react';
+import React, { Suspense, lazy, useRef } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import { Award, BookOpen, Brain, Code, FileText } from 'lucide-react';
-import BackgroundRibbon from '../components/BackgroundRibbon';
 import { TimelineCard } from '../components/TimelineCard';
+import { usePortfolio } from '../context/PortfolioContext';
+import { useViewportPresence } from '../lib/useNearViewport';
+
+const BackgroundRibbon = lazy(() => import('../components/BackgroundRibbon'));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -19,77 +22,44 @@ interface TimelineItem {
 }
 
 export const Experience: React.FC = () => {
+  const sectionRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { isNear: isRibbonNear } = useViewportPresence(sectionRef, '600px 0px');
+  const { experiences } = usePortfolio();
 
-  const timelineData: TimelineItem[] = [
-    {
-      id: 1,
-      type: 'edu',
-      icon: <Brain className="text-blue-accent" size={18} />,
-      date: '2024 - PRESENT',
-      title: 'CSE AI & ML Specialization',
-      subtitle: 'Advanced Degree in Machine Learning Systems',
-      details: [
-        'Intensive research in Deep Learning architectures, Transformers, NLP, and Computer Vision.',
-        'Developing and optimizing custom LLM fine-tuning pipelines and RAG database architectures.',
-      ],
-    },
-    {
-      id: 2,
-      type: 'edu',
-      icon: <BookOpen className="text-purple-accent" size={18} />,
-      date: '2021 - 2024',
-      title: 'Diploma in Computer Science & Engineering',
-      subtitle: 'Core Foundation Engineering',
-      details: [
-        'Graduated with honors, focusing on Data Structures, Algorithms, OOP, Database Systems, and Operating Systems.',
-        'Completed major project involving automated multi-thread tracking applications.',
-      ],
-    },
-    {
-      id: 3,
-      type: 'ach',
-      icon: <Award className="text-pink-accent" size={18} />,
-      date: '2025',
-      title: 'National & Regional Hackathons',
-      subtitle: 'Rapid Prototype Engineering & AI Solutions',
-      details: [
-        'Won 1st Place in Local AI Innovation Challenge by building a working Computer Vision assistant in 36 hours.',
-        'Spearheaded full-stack implementation and model deployments in multiple regional hackathons.',
-      ],
-    },
-    {
-      id: 4,
-      type: 'exp',
-      icon: <FileText className="text-blue-accent" size={18} />,
-      date: '2025',
-      title: 'Research Paper Presentations',
-      subtitle: 'Deepfake & AI Pattern Classifiers Research',
-      details: [
-        'Published/presented work exploring automated classifier models and high-throughput vector storage databases.',
-        'Collaborated on optimization paradigms for deploying complex neural nets onto edge devices.',
-      ],
-    },
-    {
-      id: 5,
-      type: 'ach',
-      icon: <Code className="text-purple-accent" size={18} />,
-      date: 'CONTINUOUS',
-      title: 'Professional Certifications',
-      subtitle: 'Advanced AI & Full-Stack Credentials',
-      details: [
-        'TensorFlow Developer Certification, DeepLearning.AI Specializations.',
-        'Completed production-grade backend, cloud deployments, and web security credentials.',
-      ],
-    },
-  ];
+  const renderIcon = (type: 'edu' | 'exp' | 'ach', id: number) => {
+    if (type === 'edu') {
+      return id % 2 === 1 ? (
+        <Brain className="text-blue-accent" size={18} />
+      ) : (
+        <BookOpen className="text-purple-accent" size={18} />
+      );
+    }
+    if (type === 'ach') {
+      return id % 2 === 1 ? (
+        <Award className="text-pink-accent" size={18} />
+      ) : (
+        <Code className="text-purple-accent" size={18} />
+      );
+    }
+    return <FileText className="text-blue-accent" size={18} />;
+  };
+
+  const timelineData: TimelineItem[] = experiences.map((item) => ({
+    id: item.id,
+    type: item.type,
+    icon: renderIcon(item.type, item.id),
+    date: item.date,
+    title: item.title,
+    subtitle: item.subtitle,
+    details: item.details,
+  }));
 
   const getTheme = (id: number): 'purple' | 'cyan' | 'pink' => {
-    if (id === 1) return 'cyan';
-    if (id === 2) return 'purple';
-    if (id === 3) return 'pink';
-    if (id === 4) return 'cyan';
-    return 'purple';
+    const mod = id % 3;
+    if (mod === 1) return 'cyan';
+    if (mod === 2) return 'purple';
+    return 'pink';
   };
 
   useGSAP(() => {
@@ -233,7 +203,7 @@ export const Experience: React.FC = () => {
       ease: "none"
     }, "<");
 
-  }, { scope: containerRef });
+  }, { scope: containerRef, dependencies: [experiences], revertOnUpdate: true });
 
   // Helper function to resolve item theme ID safely
   const itemThemeId = (index: number) => {
@@ -242,6 +212,7 @@ export const Experience: React.FC = () => {
 
   return (
     <section
+      ref={sectionRef}
       id="experience"
       className="relative w-full bg-bg-dark text-white px-6 pt-16 pb-20 lg:pt-20 lg:pb-24 overflow-hidden border-t border-white/5"
     >
@@ -262,7 +233,11 @@ export const Experience: React.FC = () => {
       `}</style>
 
       {/* Interactive Background Ribbon */}
-      <BackgroundRibbon pathType="experience" />
+      {isRibbonNear && (
+        <Suspense fallback={null}>
+          <BackgroundRibbon pathType="experience" />
+        </Suspense>
+      )}
 
       <div className="glow-blob w-[450px] h-[450px] bg-purple-accent/5 top-0 right-0" />
 
